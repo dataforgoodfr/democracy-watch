@@ -116,6 +116,7 @@
         "group": "SOC - Laure Runel +12",
         "authors": "Laure Runel et 12 cosignataires",
         "parties": "(SOC, ÉCO, LFI)",
+        "status": "Adopté",
         "lawTitle": "PJL transition agricole",
         "articleReference": "Art. 12, al. 2",
         "excerpt": [
@@ -127,7 +128,8 @@
         ],
         "duplicateLabel": "Identique à 2 amendements (ÉCO, LFI)",
         "commission": "Commission des affaires économiques",
-        "opinions": "Avis commission : favorable - Avis gouvernement : sagesse"
+        "opinions": "Avis commission : favorable - Avis gouvernement : sagesse",
+        "summary": "Résumé généré automatiquement"
       },
       {
         "id": "amendement-ce48",
@@ -136,6 +138,7 @@
         "group": "ÉCO - Julien Dive +4",
         "authors": "Julien Dive et 4 cosignataires",
         "parties": "(ÉCO, DR)",
+        "status": "Rejeté",
         "lawTitle": "PJL transition agricole",
         "articleReference": "Art. 12, al. 4",
         "excerpt": [
@@ -147,7 +150,8 @@
         ],
         "duplicateLabel": "",
         "commission": "Commission des affaires économiques",
-        "opinions": "Avis commission : défavorable - Avis gouvernement : défavorable"
+        "opinions": "Avis commission : défavorable - Avis gouvernement : défavorable",
+        "summary": "Résumé généré automatiquement"
       },
       {
         "id": "amendement-dd17",
@@ -156,6 +160,7 @@
         "group": "SOC - Marie Pochon +2",
         "authors": "Marie Pochon et 2 cosignataires",
         "parties": "(SOC, ÉCO)",
+        "status": "En discussion",
         "lawTitle": "PPL zones protégées",
         "articleReference": "Art. 8, al. 1",
         "excerpt": [
@@ -167,7 +172,8 @@
         ],
         "duplicateLabel": "",
         "commission": "Commission du développement durable",
-        "opinions": "Avis commission : favorable"
+        "opinions": "Avis commission : favorable",
+        "summary": "Résumé généré automatiquement"
       }
     ]
   }
