@@ -69,13 +69,13 @@ class MeilisearchManager:
         """
         return self.client.get_all_stats()
 
-    def create_index_dossiers(self, data):
+    def create_index_dossiers(self, data: list[DossierData]):
         pass
 
-    def create_index_articles(self, data):
+    def create_index_articles(self, data: list[ArticleData]):
         pass
 
-    def create_index_amendements(self, data):
+    def create_index_amendements(self, data: list[AmendementsData]):
         pass
 
 
