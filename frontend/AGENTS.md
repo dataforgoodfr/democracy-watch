@@ -5,13 +5,14 @@ elles s'appliquent ici aussi). Lancez votre agent depuis `frontend/`.
 
 ## Stack
 
-Nuxt 4 + Nuxt UI 4 (Tailwind 4) + Pinia + Vitest (+ `@nuxt/test-utils`, Playwright) + oxlint + Prettier. Interface en français. Code en anglais.
+Nuxt 4 + Nuxt UI 4 (Tailwind 4) + Pinia + Vitest (+ `@nuxt/test-utils`, Playwright) + Histoire + oxlint + Prettier. Interface en français. Code en anglais.
 
 ## Commandes
 
 ```bash
 npm run check        # lint + format:check + typecheck
 npm run test:unit    # aussi test:integration, test:e2e
+npm run story:dev    # catalogue Histoire
 npm run format       # écrit les corrections Prettier
 ```
 
@@ -38,3 +39,9 @@ Ne pas contourner oxlint ni le typage (`// oxlint-disable`, `@ts-ignore`, `any`)
   les tests ne touchent jamais l'API réelle (mocker) ; noms de tests en français,
   décrivant le comportement attendu.
 - Évite les caractères non conventionnels et peu fréquents sur un clavier classique (’–—―‑−… notamment).
+
+## Histoire
+
+- Placer chaque story dans `app/components/` à côté du composant, avec le suffixe `.story.vue`.
+- Utiliser `<Story>` et `<Variant>` pour documenter les états représentatifs du composant.
+- Lancer le catalogue avec `npm run story:dev`.

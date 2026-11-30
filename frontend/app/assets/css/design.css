@@ -90,8 +90,7 @@
 }
 
 @layer base {
-  body {
-    background-color: var(--dw-fond-page);
+  #__nuxt {
     color: var(--dw-texte-defaut);
     font-family: var(--font-sans);
     font-size: 1rem;

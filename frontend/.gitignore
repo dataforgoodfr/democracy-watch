@@ -2,6 +2,7 @@
 .output
 .data
 .nuxt
+.histoire
 .nitro
 .cache
 dist

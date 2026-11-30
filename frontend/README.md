@@ -33,6 +33,13 @@ Configuration des variables d'environnement dans `.env` :
 | `npm run test:integration`  | Tests d'intégration (`tests/integration`)                    |
 | `npm run test:e2e`          | Tests de bout en bout (`tests/e2e`, Playwright)              |
 | `npm run test:watch`        | Tests en mode watch                                          |
+| `npm run story:dev`         | Catalogue Histoire en mode développement                     |
+| `npm run story:build`       | Build statique du catalogue Histoire                         |
+| `npm run story:preview`     | Prévisualise le catalogue Histoire généré                    |
+
+Les stories Histoire sont des fichiers `*.story.vue` placés à côté des composants dans
+`app/components/`. Elles utilisent `<Story>` et `<Variant>` pour présenter les états d'un
+composant. Le catalogue se lance avec `npm run story:dev`.
 
 Avant de proposer une modification : `npm run check` et `npm test` doivent passer.
 
