@@ -1,6 +1,6 @@
 import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { beforeEach, expect, it, vi } from 'vitest'
-import AppHeader from '@/components/AppHeader.vue'
+import AppHeader from '@/components/layout/AppHeader.vue'
 
 const { navigateToMock } = vi.hoisted(() => ({
   navigateToMock: vi.fn<(to: unknown) => void>()

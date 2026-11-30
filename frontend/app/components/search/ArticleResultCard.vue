@@ -1,14 +1,18 @@
 <script setup lang="ts">
-  import SearchExcerpt from '@/components/SearchExcerpt.vue'
-  import ResultCard from '@/components/ResultCard.vue'
-  import ResultCardAction from '@/components/ResultCardAction.vue'
+  import Badge from '@/components/core/Badge.vue'
+  import SearchExcerpt from '@/components/search/SearchExcerpt.vue'
+  import ResultCard from '@/components/search/ResultCard.vue'
+  import ResultCardAction from '@/components/search/ResultCardAction.vue'
   import type { ArticleSearchResult } from '@/types/search'
 
-  defineProps<{ result: ArticleSearchResult }>()
+  defineProps<{
+    result: ArticleSearchResult
+    position?: 'first' | 'middle' | 'last' | 'single'
+  }>()
 </script>
 
 <template>
-  <ResultCard :result-id="result.id">
+  <ResultCard :result-id="result.id" :position="position">
     <div class="flex flex-col gap-1">
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
         <h3
@@ -43,12 +47,9 @@
       >
         {{ result.amendmentCount }} amendements
       </span>
-      <span
-        v-if="result.upcomingCount !== undefined"
-        class="dw-badge dw-badge--avertissement rounded-dw-pilule px-dw-2v py-dw-1v"
-      >
+      <Badge v-if="result.upcomingCount !== undefined" variant="warning" pill>
         {{ result.upcomingCount }} à venir
-      </span>
+      </Badge>
     </template>
 
     <template #action>

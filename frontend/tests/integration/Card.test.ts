@@ -1,6 +1,6 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { expect, it } from 'vitest'
-import Card from '@/components/Card.vue'
+import Card from '@/components/core/Card.vue'
 
 it('arrondit le haut et conserve une bordure en premiere position', async () => {
   const wrapper = await mountSuspended(Card, {

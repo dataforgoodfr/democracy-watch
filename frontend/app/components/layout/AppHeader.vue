@@ -1,3 +1,8 @@
+<script setup lang="ts">
+  import AppLogo from '@/components/layout/AppLogo.vue'
+  import AppSearchBar from '@/components/search/AppSearchBar.vue'
+</script>
+
 <template>
   <header class="border-b border-(--dw-bordure-defaut) bg-(--dw-fond-marque)">
     <div

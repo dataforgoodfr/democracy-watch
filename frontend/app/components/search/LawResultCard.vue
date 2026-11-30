@@ -1,7 +1,8 @@
 <script setup lang="ts">
-  import Card from '@/components/Card.vue'
-  import ResultCardAction from '@/components/ResultCardAction.vue'
-  import SearchExcerpt from '@/components/SearchExcerpt.vue'
+  import Badge from '@/components/core/Badge.vue'
+  import Card from '@/components/core/Card.vue'
+  import ResultCardAction from '@/components/search/ResultCardAction.vue'
+  import SearchExcerpt from '@/components/search/SearchExcerpt.vue'
   import type { LawSearchResult } from '@/types/search'
 
   defineProps<{ result: LawSearchResult }>()
@@ -14,10 +15,10 @@
     >
       <div class="flex flex-col gap-2.5">
         <div class="flex flex-wrap items-start gap-2">
-          <span class="dw-badge dw-badge--info">{{ result.kind }}</span>
-          <span v-if="result.commission" class="dw-badge">
+          <Badge variant="info">{{ result.kind }}</Badge>
+          <Badge v-if="result.commission">
             {{ result.commission }}
-          </span>
+          </Badge>
         </div>
 
         <h3

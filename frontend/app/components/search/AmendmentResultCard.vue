@@ -1,15 +1,19 @@
 <script setup lang="ts">
-  import SearchExcerpt from '@/components/SearchExcerpt.vue'
-  import AmendmentStatusChip from '@/components/AmendmentStatusChip.vue'
-  import ResultCard from '@/components/ResultCard.vue'
-  import ResultCardAction from '@/components/ResultCardAction.vue'
+  import Badge from '@/components/core/Badge.vue'
+  import SearchExcerpt from '@/components/search/SearchExcerpt.vue'
+  import AmendmentStatusBadge from '@/components/search/AmendmentStatusBadge.vue'
+  import ResultCard from '@/components/search/ResultCard.vue'
+  import ResultCardAction from '@/components/search/ResultCardAction.vue'
   import type { AmendmentSearchResult } from '@/types/search'
 
-  defineProps<{ result: AmendmentSearchResult }>()
+  defineProps<{
+    result: AmendmentSearchResult
+    position?: 'first' | 'middle' | 'last' | 'single'
+  }>()
 </script>
 
 <template>
-  <ResultCard :result-id="result.id">
+  <ResultCard :result-id="result.id" :position="position">
     <div class="flex flex-col gap-1">
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
         <h3
@@ -40,12 +44,9 @@
         <SearchExcerpt :segments="result.excerpt" />
       </p>
 
-      <p
-        v-if="result.duplicateLabel"
-        class="dw-badge dw-badge--info w-fit rounded-dw-pilule px-dw-2v py-dw-1v"
-      >
+      <Badge v-if="result.duplicateLabel" variant="info" pill class="w-fit">
         {{ result.duplicateLabel }}
-      </p>
+      </Badge>
 
       <div
         v-if="result.commission || result.opinions || result.summary"
@@ -65,7 +66,7 @@
     </div>
 
     <template #details>
-      <AmendmentStatusChip v-if="result.status" :status="result.status" />
+      <AmendmentStatusBadge v-if="result.status" :status="result.status" />
     </template>
 
     <template #action>
