@@ -6,7 +6,7 @@
   async function submit() {
     const q = query.value.trim()
     if (!q) return
-    await navigateTo({ path: '/recherche', query: { q } })
+    await navigateTo({ path: '/search', query: { q } })
   }
 </script>
 

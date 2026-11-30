@@ -19,12 +19,12 @@ it('affiche le logo et la barre de recherche', async () => {
   wrapper.get('form[role=search]')
 })
 
-it('redirige vers /recherche avec la requête saisie', async () => {
+it('redirige vers /search avec la requête saisie', async () => {
   const wrapper = await mountSuspended(AppHeader)
   await wrapper.get('[data-testid=search-input]').setValue('  retraites ')
   await wrapper.get('form').trigger('submit')
   expect(navigateToMock).toHaveBeenCalledWith({
-    path: '/recherche',
+    path: '/search',
     query: { q: 'retraites' }
   })
 })
@@ -59,10 +59,10 @@ it('efface la recherche avec le bouton croix', async () => {
 })
 
 it("reprend la requête de l'URL quand la route change", async () => {
-  const wrapper = await mountSuspended(AppHeader, { route: '/recherche?q=a' })
+  const wrapper = await mountSuspended(AppHeader, { route: '/search?q=a' })
   const input = wrapper.get<HTMLInputElement>('[data-testid=search-input]')
   expect(input.element.value).toBe('a')
-  await useRouter().push('/recherche?q=retraites')
+  await useRouter().push('/search?q=retraites')
   await nextTick()
   expect(input.element.value).toBe('retraites')
 })
