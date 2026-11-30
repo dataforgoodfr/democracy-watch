@@ -1,10 +1,11 @@
 -- =============================================================================
 -- Table : `textes` (SQL DuckDB)
 -- =============================================================================
--- Périmètre : 17e législature, dossiers initiés à l'Assemblée nationale.
+-- Périmètre : 17e législature, dossiers initiés à l'Assemblée nationale (1er acte AN%),
+--             documents législatifs AN (`PRJL`/`PION`, hors textes adoptés provisoires `TAP`).
 -- Grain : 1 ligne par document (`assemblee.documents.uid`) rattaché à un dossier de ce périmètre.
 -- Sources :
---   - `assemblee.documents` : métadonnées documentaires (type, dépôt, notice, dates)
+--   - `assemblee.documents` : métadonnées documentaires (type, notice, dates)
 --   - `assemblee.dossiers`  : périmètre des dossiers (17e législature / L17) + arbre `actesLegislatifs`
 --                             pour ordonner chronologiquement les textes
 -- =============================================================================
@@ -29,18 +30,16 @@ source_dossiers AS (
       AND json_extract_string(data, '$.actesLegislatifs[0].codeActe') ILIKE 'AN%'
 ),
 
--- Documents sources : extraction des champs JSON utiles.
+-- Documents sources : extraction des champs JSON utiles, filtrés aux textes législatifs AN (`PRJL`/`PION`, hors `TAP`).
 -- Grain : 1 ligne par document (uid)
--- Note date : `BTA` (Texte adopté) / `TAP` (Texte adopté provisoire) en séance n'ayant pas de `dateDepot`,
+-- Note date : `BTA` (Texte adopté) en séance n'ayant pas de `dateDepot`,
 -- on se replie sur `dateCreation`, puis `datePublication`, en prenant `LEFT(..., 10)`
 -- pour éviter tout décalage d'un jour lié aux fuseaux horaires.
 source_documents AS (
     SELECT
         uid,
         json_extract_string(data, '$.dossierRef') AS dossier_uid,
-        json_extract_string(data, '$.classification.type.code') AS type_code,
         json_extract_string(data, '$.classification.type.libelle') AS type_document,
-        json_extract_string(data, '$.classification.famille.depot.code') AS depot_code,
         json_extract_string(data, '$.notice.numNotice') AS numero,
         COALESCE(
             TRY_CAST(LEFT(json_extract_string(data, '$.cycleDeVie.chrono.dateDepot'), 10) AS DATE),
@@ -48,6 +47,9 @@ source_documents AS (
             TRY_CAST(LEFT(json_extract_string(data, '$.cycleDeVie.chrono.datePublication'), 10) AS DATE)
         ) AS date_depot
     FROM assemblee.documents
+    WHERE json_extract_string(data, '$.classification.type.code') IN ('PRJL', 'PION') -- projets et propositions de loi uniquement (écarte rapports, avis, études d'impact…)
+      AND substr(uid, 5, 2) = 'AN'                                                   -- textes de l'Assemblée nationale uniquement (écarte les textes du Sénat `SN`)
+      AND uid NOT ILIKE '%TAP%'                                                      -- écarte les textes adoptés provisoires (doublons des `BTA` définitifs)
 ),
 
 -- -----------------------------------------------------------------------------
@@ -133,9 +135,7 @@ documents_enrichis AS (
     SELECT
         doc.uid,
         doc.dossier_uid,
-        doc.type_code,
         doc.type_document,
-        doc.depot_code,
         doc.numero,
         doc.date_depot,
         pos.first_pos.top_idx AS first_top_idx,
@@ -152,36 +152,13 @@ final AS (
         uid,
         dossier_uid,
 
-        -- Rôle parlementaire : les marqueurs structurels dans `uid` (`BTC`, `BTA`, `TAP`)
-        -- priment sur le couple `(type_code, depot_code)` pour distinguer texte de
-        -- commission, texte adopté et texte déposé/en navette.
+        -- Rôle parlementaire : les marqueurs structurels dans `uid` (`BTC`, `BTA`)
+        -- priment sur le préfixe (`PRJL%` vs `PION%`).
         CASE
-            WHEN uid ILIKE '%BTC%' THEN 'Texte de commission'     -- BTC : Texte de commission
-            WHEN uid ILIKE '%BTA%' THEN 'Texte adopté'            -- BTA : Texte adopté (en séance publique)
-            WHEN uid ILIKE '%TAP%' THEN 'Texte adopté provisoire' -- TAP : Texte adopté provisoire
-            WHEN type_code IN (
-                'PION', -- PION : Proposition de loi
-                'PRJL', -- PRJL : Projet de loi
-                'PNRE'  -- PNRE : Proposition de résolution
-            ) AND depot_code = 'INITDEP' -- INITDEP : Initiative en 1er dépôt
-                THEN 'Texte déposé'
-            WHEN type_code IN (
-                'PION', -- PION : Proposition de loi
-                'PRJL', -- PRJL : Projet de loi
-                'PNRE'  -- PNRE : Proposition de résolution
-            ) AND depot_code = 'INITNAV' -- INITNAV : Initiative en navette (transmis d'une chambre à l'autre)
-                THEN 'Texte en navette'
-            WHEN type_code = 'RAPP' THEN 'Rapport'                     -- RAPP : Rapport (commission, CMP...)
-            WHEN type_code = 'RINF' THEN 'Rapport d''information'      -- RINF : Rapport d'information
-            WHEN type_code = 'AVIS' THEN 'Avis'                        -- AVIS : Avis (commission saisie pour avis)
-            WHEN type_code = 'ETDI' THEN 'Étude d''impact'             -- ETDI : Étude d'impact
-            WHEN type_code = 'AVCE' THEN 'Avis du Conseil d''État'     -- AVCE : Avis du Conseil d'État
-            WHEN type_code = 'ACIN' THEN 'Accord international'        -- ACIN : Accord international (traité/convention)
-            WHEN type_code = 'MION' THEN 'Motion de censure'           -- MION : Motion (motion de censure art. 49.2 / 49.3)
-            WHEN type_code = 'DECL' THEN 'Déclaration du Gouvernement' -- DECL : Déclaration du Gouvernement
-            WHEN type_code = 'ALCN' THEN 'Allocution'                  -- ALCN : Allocution (du Président de l'Assemblée nationale)
-            WHEN type_code = 'LETT' THEN 'Lettre rectificative'        -- LETT : Lettre rectificative
-            ELSE COALESCE(type_document, type_code, 'Autre document')
+            WHEN uid LIKE '%BTC%' THEN 'texte_commission' -- BTC : Texte de commission
+            WHEN uid LIKE '%BTA%' THEN 'texte_adopte'     -- BTA : Texte adopté (en séance publique)
+            WHEN uid LIKE 'PRJL%' THEN 'projet'           -- PRJL : Projet de loi
+            ELSE 'proposition'                            -- PION : Proposition de loi
         END AS nature,
         type_document,
         numero,
@@ -219,7 +196,7 @@ ORDER BY dossier_uid, rang_dans_dossier;
 -- -----------------------------------------------------------------------------
 
 COMMENT ON TABLE textes IS
-    'Périmètre : 17e législature, dossiers initiés à l''Assemblée nationale (legislature = 17 et 1er acte AN%). Grain : 1 ligne par document (assemblee.documents.uid) rattaché à un dossier de ce périmètre. Ordonné par (dossier_uid, rang_dans_dossier).';
+    'Périmètre : 17e législature, dossiers initiés à l''Assemblée nationale (legislature = 17 et 1er acte AN%), documents législatifs AN (type.code IN (''PRJL'', ''PION''), substr(uid, 5, 2) = ''AN'', hors TAP). Grain : 1 ligne par document (assemblee.documents.uid) rattaché à un dossier de ce périmètre. Ordonné par (dossier_uid, rang_dans_dossier).';
 
 COMMENT ON COLUMN textes.uid IS
     'Source : assemblee.documents.uid. Signification : identifiant unique du document parlementaire. Transformation : aucune.';
@@ -228,7 +205,7 @@ COMMENT ON COLUMN textes.dossier_uid IS
     'Source : assemblee.documents.data ($.dossierRef), filtré par INNER JOIN sur assemblee.dossiers (legislature = 17, 1er acte AN%). Signification : identifiant du dossier législatif parent. Transformation : extraction JSON et filtrage de périmètre.';
 
 COMMENT ON COLUMN textes.nature IS
-    'Source : assemblee.documents.uid et data ($.classification.type.code, $.classification.famille.depot.code, $.classification.type.libelle). Signification : rôle parlementaire normalisé du document dans le dossier. Transformation : CASE priorisant les marqueurs de uid (%BTC%, %BTA%, %TAP%), puis le couple (type_code, depot_code) pour PION/PRJL/PNRE (INITDEP/INITNAV), puis le mapping de type_code, sinon repli sur type_document.';
+    'Source : assemblee.documents.uid (filtré à PRJL/PION AN hors TAP). Signification : rôle parlementaire normalisé du document (texte_commission, texte_adopte, projet, proposition). Transformation : CASE priorisant %BTC% -> texte_commission, puis %BTA% -> texte_adopte, puis PRJL% -> projet, sinon proposition.';
 
 COMMENT ON COLUMN textes.type_document IS
     'Source : assemblee.documents.data ($.classification.type.libelle). Signification : libellé brut du type de document. Transformation : extraction JSON sans normalisation.';
@@ -240,4 +217,7 @@ COMMENT ON COLUMN textes.rang_dans_dossier IS
     'Source : assemblee.dossiers.data (arbre $.actesLegislatifs : top_idx de niveau 1, dateActe, texteAssocieRef, texteAdopteRef, textesAssocies[*].texteAssocieRef, texteLoiRef), date_depot et uid. Signification : rang chronologique et procédural continu (1..N) du document dans son dossier. Transformation : aplatissement récursif de actesLegislatifs pour calculer top_idx et sort_path, sélection de la 1re apparition via MIN_BY((first_top_idx, first_acte_date, first_sort_key)) avec ref.idx complété à 3 chiffres (LPAD(ref.idx::VARCHAR, 3, ''0'')), puis ROW_NUMBER() OVER (PARTITION BY dossier_uid ORDER BY first_top_idx NULLS LAST, first_acte_date NULLS LAST, first_sort_key NULLS LAST, date_depot NULLS LAST, uid)::INTEGER.';
 
 COMMENT ON COLUMN textes.date_depot IS
-    'Source : assemblee.documents.data ($.cycleDeVie.chrono.dateDepot, avec repli sur dateCreation puis datePublication). Signification : date de dépôt, de création ou de publication du document. Transformation : COALESCE des trois champs, LEFT(..., 10) pour éviter tout décalage de fuseau horaire, puis TRY_CAST(... AS DATE).';
+    'Source : assemblee.documents.data ($.cycleDeVie.chrono.dateDepot, avec repli sur dateCreation puis datePublication). Signification : date de dépôt, de création ou de publication du document (BTA en séance n''ayant pas de dateDepot). Transformation : COALESCE des trois champs, LEFT(..., 10) pour éviter tout décalage de fuseau horaire, puis TRY_CAST(... AS DATE).';
+
+COMMENT ON COLUMN textes.source IS
+    'Source : constante pipeline. Signification : identifiant de la source de données d''origine. Transformation : littéral ''canutes''.';
