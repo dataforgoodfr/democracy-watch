@@ -266,15 +266,23 @@
     text-transform: uppercase;
     white-space: nowrap;
   }
-  .dw-badge--succes {
+  .dw-badge--sm {
+    min-height: 24px;
+    padding-block: 2px;
+  }
+  .dw-badge--md {
+    min-height: 32px;
+    padding-block: 6px;
+  }
+  .dw-badge--success {
     background-color: var(--dw-statut-succes-fond);
     color: var(--dw-statut-succes);
   }
-  .dw-badge--erreur {
+  .dw-badge--error {
     background-color: var(--dw-statut-erreur-fond);
     color: var(--dw-statut-erreur);
   }
-  .dw-badge--avertissement {
+  .dw-badge--warning {
     background-color: var(--dw-statut-avertissement-fond);
     color: var(--dw-statut-avertissement);
   }
@@ -290,21 +298,34 @@
   .dw-tag {
     display: inline-flex;
     align-items: center;
+    cursor: pointer;
     gap: var(--spacing-dw-1v);
     min-height: 32px;
     padding: 0 var(--spacing-dw-3v);
+    border: 1px solid var(--dw-fond-neutre);
     border-radius: var(--radius-dw-pilule);
     background-color: var(--dw-fond-neutre);
     color: var(--dw-texte-defaut);
     font-size: 0.875rem;
     line-height: 1.5rem;
   }
-  .dw-tag--selectionne,
-  .dw-tag[aria-pressed='true'] {
-    background-color: var(--dw-fond-action);
-    color: var(--color-dw-blanc);
+  .dw-tag:not(.dw-tag--selected):hover {
+    border-color: var(--dw-bordure-action);
   }
-
+  .dw-tag:not(.dw-tag--selected):not(.dw-tag--removable):active {
+    border-color: var(--dw-bordure-action);
+    background-color: var(--dw-fond-selection);
+  }
+  .dw-tag--selected {
+    border-color: var(--dw-fond-action);
+    background-color: var(--dw-fond-action);
+    color: var(--color-dw-jaune-100);
+  }
+  .dw-tag--removable {
+    border-color: var(--dw-fond-action);
+    background-color: var(--dw-fond-action);
+    color: var(--color-dw-jaune-100);
+  }
   .dw-nav-link {
     display: inline-flex;
     align-items: center;
