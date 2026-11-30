@@ -1,8 +1,8 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { expect, it } from 'vitest'
-import AmendmentResultCard from '@/components/AmendmentResultCard.vue'
-import ArticleResultCard from '@/components/ArticleResultCard.vue'
-import LawResultCard from '@/components/LawResultCard.vue'
+import AmendmentResultCard from '@/components/search/AmendmentResultCard.vue'
+import ArticleResultCard from '@/components/search/ArticleResultCard.vue'
+import LawResultCard from '@/components/search/LawResultCard.vue'
 import fixture from '@/mocks/search-results.json'
 import type {
   AmendmentSearchResult,
@@ -110,7 +110,7 @@ it('masque les metadonnees facultatives absentes', async () => {
   )
   expect(amendmentWrapper.text()).not.toContain('Avis commission')
   expect(amendmentWrapper.text()).not.toContain('Résumé généré automatiquement')
-  expect(amendmentWrapper.find('.dw-badge--succes').exists()).toBe(false)
+  expect(amendmentWrapper.find('.dw-badge--success').exists()).toBe(false)
 })
 
 it('affiche le bon chip pour un amendement rejete', async () => {
@@ -118,7 +118,7 @@ it('affiche le bon chip pour un amendement rejete', async () => {
     props: { result: { ...amendmentResult, status: 'Rejeté' } }
   })
 
-  const statusChip = wrapper.get('.dw-badge--erreur')
+  const statusChip = wrapper.get('.dw-badge--error')
   expect(statusChip.text()).toContain('Rejeté')
   expect(statusChip.html()).toContain('i-lucide:x')
 })

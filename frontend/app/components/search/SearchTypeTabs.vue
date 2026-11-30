@@ -33,9 +33,8 @@
       :to="{ path: '/search', query: { q: query, type: tab.type } }"
       :aria-current="selected === tab.type ? 'page' : undefined"
       :class="[
-        'dw-tag transition-colors hover:bg-(--dw-fond-selection)',
-        selected === tab.type &&
-          'dw-tag--selectionne hover:bg-(--dw-fond-action)'
+        'dw-tag transition-colors',
+        selected === tab.type && 'dw-tag--selectionne'
       ]"
       :data-testid="`tab-${tab.type}`"
     >

@@ -1,3 +1,7 @@
+<script setup lang="ts">
+  import AppHeader from '@/components/layout/AppHeader.vue'
+</script>
+
 <template>
   <div class="flex min-h-screen flex-col bg-(--dw-fond-page)">
     <AppHeader />
