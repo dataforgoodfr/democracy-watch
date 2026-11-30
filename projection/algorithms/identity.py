@@ -1,4 +1,4 @@
-from projection.eval.algorithms.base import Algorithm
+from projection.algorithms.base import Algorithm
 from projection.eval.formats import CorpusArticle
 
 

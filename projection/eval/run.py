@@ -15,8 +15,8 @@ import dataclasses
 import json
 from pathlib import Path
 
+from projection.algorithms import Algorithm, Identity, all_algorithms
 from projection.eval import corpus
-from projection.eval.algorithms import Algorithm, Identity, all_algorithms
 from projection.eval.formats import Step, SubsetSummary
 from projection.eval.metrics import score_step, summarize
 

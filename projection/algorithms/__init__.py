@@ -4,7 +4,7 @@
 - un module par algorithme. Les algorithmes lancés par défaut sont ceux importés ici.
 """
 
-from projection.eval.algorithms.base import Algorithm, all_algorithms
-from projection.eval.algorithms.identity import Identity
+from projection.algorithms.base import Algorithm, all_algorithms
+from projection.algorithms.identity import Identity
 
 __all__ = ["Algorithm", "Identity", "all_algorithms"]

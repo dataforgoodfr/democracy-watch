@@ -4,8 +4,8 @@ import json
 
 import pytest
 
+from projection.algorithms import Algorithm
 from projection.eval import corpus, run
-from projection.eval.algorithms import Algorithm
 
 
 def step(id_, split, finances=False):

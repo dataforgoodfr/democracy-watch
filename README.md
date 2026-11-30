@@ -48,7 +48,7 @@ uv run python -m projection.eval.run             # lance tous les algorithmes
 uv run python -m projection.eval.run identity    # seulement ceux nommés
 ```
 
-Un algorithme est une sous-classe de `Algorithm` dans `projection/eval/algorithms/`,
+Un algorithme est une sous-classe de `Algorithm` dans `projection/algorithms/`,
 une métrique une sous-classe de `Metric` dans `projection/eval/metrics/` : un fichier chacun,
 importé dans le `__init__.py` du dossier.
 
