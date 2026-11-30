@@ -1,9 +1,11 @@
 import os
-from enum import Enum
 
+from enum import Enum
 import meilisearch
 from dotenv import load_dotenv
-from pydantic import BaseModel
+
+from backend.search.model import DossierData, ArticleData, AmendementsData
+
 
 load_dotenv()
 
@@ -19,30 +21,6 @@ class MeilisearchApiKeySelection(Enum):
 
 
 task = TaskSelection.INDEX
-
-
-class DossierData(BaseModel):
-    uid: str
-    procedure: str
-    status: str
-    titre: str
-    date_creation: str
-    date_update: str
-    date_depot: str
-    date_denouement: str
-
-
-class ArticleData(BaseModel):
-    pass
-
-
-class AmendementsData(BaseModel):
-    texte: str
-    dispositif: str
-    expose_sommaire: str
-    date_creation: str
-    auteur: str
-
 
 class MeilisearchManager:
     def __init__(self, task: TaskSelection):

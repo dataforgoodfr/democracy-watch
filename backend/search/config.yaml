@@ -1,0 +1,2 @@
+duckdb_params:
+  path: /home/mathieu/data_for_good/dfg-lab/dw/data/clair_dw_model_zstd.duckdb
