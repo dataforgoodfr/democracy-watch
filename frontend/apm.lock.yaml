@@ -7,7 +7,61 @@ manifest_targets:
 - cursor
 - opencode
 dependencies: []
-deployments: []
+deployments:
+- kind: uri
+  target: mcp
+  value: figma
+  runtime: claude
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:6a1305ea93baba3fe6ffcfac0ffe856e3dcabc22f21a3536c717b2f5b3a514fe
+- kind: uri
+  target: mcp
+  value: nuxt
+  runtime: claude
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:05353e8a7cd20e1222c9950cb5346d9810d0c88e2e68bfcba1dd74325a650062
+- kind: uri
+  target: mcp
+  value: nuxt-ui
+  runtime: claude
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:f851784ed235e0ddc20b1cb545190184057ff512db9e98f692f54a3afbdc9219
+- kind: uri
+  target: mcp
+  value: figma
+  runtime: codex
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:9e733298586e11c49f1ef30f208dcee95634cb8b7023e9d854f845fb10e52efd
+- kind: uri
+  target: mcp
+  value: nuxt
+  runtime: codex
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:9b1ae69d7628837bbc55d0e86c3697e91530be5c7ff555d8e0eeb2caedc93980
+- kind: uri
+  target: mcp
+  value: nuxt-ui
+  runtime: codex
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:ae2634ad655f2337247d7f837268b0310e70689d42a8450a0b1bec5b7b7d1391
 mcp_servers:
 - figma
 - nuxt
@@ -28,4 +82,12 @@ mcp_configs:
     transport: http
     registry: false
     url: https://ui.nuxt.com/mcp
-mcp_target_servers: {}
+mcp_target_servers:
+  claude:
+  - figma
+  - nuxt
+  - nuxt-ui
+  codex:
+  - figma
+  - nuxt
+  - nuxt-ui
