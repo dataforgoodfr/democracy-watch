@@ -2,7 +2,7 @@
 
 from projection.eval.formats import CorpusArticle, Step
 from projection.eval.metrics import Identical, Metric, Words, all_metrics, score_step, summarize
-from projection.eval.metrics.text import normalize, tokens
+from projection.eval.metrics.text import normalize, number_key, tokens
 
 ENTREE = "Les organismes contrôlent la fraude chaque année."
 CIBLE = "Les organismes contrôlent la fraude tous les deux ans."
@@ -68,7 +68,7 @@ def test_identity_prediction():
     """Recopier l'entrée : parfait sur les articles inchangés, raté sur ceux que la cible change."""
     rows = score_step(STEP, STEP["entree"]["articles"])
     assert [(r.numero, r.changed) for r in rows] == [
-        ("PREMIER", True),
+        ("1", True),
         ("2", False),
         ("3", True),
         ("3 BIS", True),
@@ -122,6 +122,29 @@ def test_new_articles_not_swapped():
         ("5", 1.0),
         ("5 BIS", 1.0),
         ("5 TER", 1.0),
+    ]
+
+
+def test_number_key():
+    cases = {"PREMIER": "1", "1ER BIS": "1 BIS", "UNIQUE": "1", "1": "1", "5  bis": "5 BIS"}
+    assert {numero: number_key(numero) for numero in cases} == cases
+    assert number_key("10") == "10" and number_key("11 BIS A") == "11 BIS A"
+
+
+def test_unique_becomes_premier():
+    """Un texte à article unique en gagne un second : « UNIQUE » est apparié à « PREMIER »."""
+    step: Step = {
+        **STEP,
+        "entree": {"ref": "B1", "articles": [article("UNIQUE", "Texte.")]},
+        "sortie": {
+            "ref": "BTC1",
+            "articles": [article("PREMIER", "Texte."), article("2", "Nouveau.")],
+        },
+    }
+    rows = score_step(step, step["entree"]["articles"], [Identical()])
+    assert [(r.numero, r.changed, r.scores["identical"]["identical"]) for r in rows] == [
+        ("1", False, 1.0),
+        ("2", True, 0.0),
     ]
 
 
