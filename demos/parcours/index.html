@@ -56,6 +56,9 @@ h2 { margin: 0; font-size: 24px; line-height: 32px; color: var(--texte-titre); }
 
 /* ---- Page recherche ---- */
 .cols { display: grid; grid-template-columns: 336px 1fr; gap: 40px; padding: 24px 0; align-items: start; }
+.cols.solo { grid-template-columns: 1fr; }
+.results { display: flex; flex-direction: column; gap: 40px; min-width: 0; }
+.panel[hidden], .results > section[hidden] { display: none; }
 .panel { background: #fff; border: 1px solid var(--bordure); border-radius: 8px; padding: 24px; }
 .panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
 .acc { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 12px; border: 0; border-radius: 4px;
@@ -212,55 +215,79 @@ async function loadOrganes(uids) {
 const groupAbbrev = (uid) => (organes.get(uid)?.libelleAbrev || "").toUpperCase();
 const groupColor = (uid) => GROUP_COLORS[groupAbbrev(uid)] || organes.get(uid)?.couleurAssociee || "#888";
 
-// ---------- Page recherche : textes de loi ----------
-// Les dossiers arrivent par pages de 10 : on charge la première, puis « Voir plus ».
-async function searchPage(q) {
+// ---------- Page recherche : textes de loi et amendements ----------
+// Liste paginée par 10 : « Voir plus » charge la page suivante, aussi déclenché quand le
+// bouton arrive à l'écran (bas de page). onPage reçoit chaque page et l'affiche.
+function pager(first, path, more, onPage) {
+  let page = 0;
+  const loadMore = async () => {
+    page++;
+    more.disabled = true; more.textContent = "Chargement…";
+    await onPage((page === 1 ? first : await get(`${path}&page=${page}`)).data);
+    more.hidden = page >= first.pages; more.disabled = false; more.textContent = "Voir plus";
+  };
+  more.onclick = loadMore;
+  new IntersectionObserver(async ([e]) => {
+    // offsetParent est nul quand l'onglet qui contient la liste est masqué.
+    while (e.isIntersecting && !more.hidden && !more.disabled && more.isConnected && more.offsetParent) {
+      await loadMore();
+      if (more.getBoundingClientRect().top > innerHeight + 200) break;
+    }
+  }, { rootMargin: "200px" }).observe(more);
+  return loadMore;
+}
+
+async function searchPage(q, tab) {
   document.querySelector("#search [name=q]").value = q;
   app.innerHTML = `<p class="state">Recherche de « ${esc(q)} »…</p>`;
   const enc = encodeURIComponent(q);
   // xsiType écarte les propositions de résolution, qui ne sont pas des textes de loi.
   const dossiersPath = `/dossiers/json?search=${enc}&legislature=${LEGISLATURE}&chambre=AN&xsiType=DossierLegislatif_Type`;
-  const [first, amdts] = await Promise.all([get(dossiersPath), get(`/amendements/json?search=${enc}&legislature=${LEGISLATURE}`)]);
+  const amdtsPath = `/amendements/json?search=${enc}&legislature=${LEGISLATURE}&chambre=AN`;
+  const [dossiers, amdts] = await Promise.all([get(dossiersPath), get(amdtsPath)]);
+  const tabLink = (t, label, n) => `<a class="tag${tab === t ? " on" : ""}" href="#/?q=${enc}&tab=${t}">
+    ${tab === t ? `<img src="assets/check.svg" width="14" height="14" alt="">` : ""}${label} - ${n}</a>`;
 
   app.innerHTML = `
     <section>
-      <h1>${first.total + amdts.total} résultats pour « ${esc(q)} »</h1>
+      <h1>${dossiers.total + amdts.total} résultats pour « ${esc(q)} »</h1>
       <p class="mention" style="margin:6px 0 24px">Dans les textes de loi et les amendements déposés - Assemblée nationale</p>
-      <div class="tags">
-        <span class="tag"><b>Tout - ${first.total + amdts.total}</b></span>
-        <span class="tag on"><img src="assets/check.svg" width="14" height="14" alt="">Textes de loi - ${first.total}</span>
-        <span class="tag">Amendements - ${amdts.total}</span>
-      </div>
+      <div class="tags">${tabLink("tout", "Tout", dossiers.total + amdts.total)}${tabLink("textes", "Textes de loi", dossiers.total)}${tabLink("amendements", "Amendements", amdts.total)}</div>
     </section>
-    <div class="cols">
-      <aside class="panel">
+    <div class="cols${tab === "amendements" ? " solo" : ""}">
+      <aside class="panel"${tab === "amendements" ? " hidden" : ""}>
         <div class="panel-head"><h2>Filtres</h2><button class="link" id="reset">Réinitialiser</button></div>
         <button class="acc" aria-expanded="true">Filtrer par commission <img src="assets/chevron.svg" width="20" height="20" alt=""></button>
         <div class="checks"></div>
         <p class="mention" style="margin:0 4px">Porte sur les textes affichés.</p>
       </aside>
-      <section>
-        <div class="list-head"><h2>Textes de loi <span class="badge sq"></span></h2></div>
-        <div class="cards"></div>
-        <button class="more" id="more" hidden>Voir plus de textes</button>
-      </section>
+      <div class="results">
+        <section${tab === "amendements" ? " hidden" : ""}>
+          <div class="list-head"><h2>Textes de loi <span class="badge sq" id="n-textes"></span></h2>
+            ${tab === "tout" && dossiers.pages > 1 ? `<a class="link" href="#/?q=${enc}&tab=textes">Voir tous les textes de loi</a>` : ""}</div>
+          <div class="cards"></div>
+          <button class="more" id="more-textes" hidden>Voir plus</button>
+        </section>
+        <section${tab === "textes" ? " hidden" : ""}>
+          <div class="list-head"><h2>Amendements <span class="badge sq" id="n-amdts"></span></h2>
+            ${tab === "tout" && amdts.pages > 1 ? `<a class="link" href="#/?q=${enc}&tab=amendements">Voir tous les amendements</a>` : ""}</div>
+          <div class="amdts" id="amdts"></div>
+          <button class="more" id="more-amdts" hidden>Voir plus</button>
+        </section>
+      </div>
     </div>`;
 
-  const checks = app.querySelector(".checks"), cards = app.querySelector(".cards"), more = app.querySelector("#more");
+  // Textes de loi, avec le filtre par commission.
+  const checks = app.querySelector(".checks"), cards = app.querySelector(".cards");
   const boxes = () => [...checks.querySelectorAll("input")];
   const filter = () => {
     const on = boxes().filter((b) => b.checked).map((b) => b.value);
     const all = [...cards.querySelectorAll(".card")];
     all.forEach((c) => { c.hidden = on.length > 0 && !on.includes(c.dataset.com); });
     const n = all.filter((c) => !c.hidden).length;
-    app.querySelector(".list-head .badge").textContent = on.length ? n : `${n} / ${first.total}`;
+    app.querySelector("#n-textes").textContent = on.length ? n : `${n} / ${dossiers.total}`;
   };
-
-  let page = 0;
-  const loadMore = async () => {
-    page++;
-    more.disabled = true; more.textContent = "Chargement…";
-    const list = (page === 1 ? first : await get(`${dossiersPath}&page=${page}`)).data;
+  const loadTextes = pager(dossiers, dossiersPath, app.querySelector("#more-textes"), async (list) => {
     await loadOrganes(list.map((d) => d.commissionANRefUid));
     const counts = await Promise.all(list.map((d) =>
       get(`/amendements/json?documentRefUid=${d.documentDeposeRefUid}`).then((r) => r.total).catch(() => 0)));
@@ -272,23 +299,32 @@ async function searchPage(q) {
       checks.lastElementChild.querySelector("input").addEventListener("change", filter);
     });
     if (!cards.children.length) cards.innerHTML = `<p class="state">Aucun texte.</p>`;
-    more.hidden = page >= first.pages; more.disabled = false; more.textContent = "Voir plus de textes";
     filter();
-  };
-  more.onclick = loadMore;
-  // Chargement automatique quand le bouton « Voir plus » arrive à l'écran (bas de page).
-  new IntersectionObserver(async ([e]) => {
-    while (e.isIntersecting && !more.hidden && !more.disabled && more.isConnected) {
-      await loadMore();
-      const r = more.getBoundingClientRect();
-      if (r.top > innerHeight + 200) break;
-    }
-  }, { rootMargin: "200px" }).observe(more);
+  });
   app.querySelector("#reset").onclick = () => { boxes().forEach((b) => (b.checked = false)); filter(); };
   const acc = app.querySelector(".acc");
   acc.onclick = () => { const open = acc.getAttribute("aria-expanded") === "true";
     acc.setAttribute("aria-expanded", !open); checks.hidden = open; };
-  await loadMore();
+
+  // Amendements : un clic ouvre le texte, avec l'amendement sélectionné.
+  const rows = app.querySelector("#amdts");
+  const loadAmdts = pager(amdts, amdtsPath, app.querySelector("#more-amdts"), async (list) => {
+    await loadOrganes(list.map((a) => a.groupePolitiqueRefUid));
+    rows.insertAdjacentHTML("beforeend", list.map(row).join(""));
+    rows.querySelectorAll(".amdt:not([data-bound])").forEach((b) => {
+      b.dataset.bound = "1";
+      const a = list.find((x) => x.uid === b.dataset.uid);
+      if (!a) return;
+      if (a.dossierRefUid) b.onclick = () => { location.hash = `#/texte/${a.dossierRefUid}?amdt=${a.uid}`; };
+      else { b.style.cursor = "default"; b.title = "Texte non rattaché à un dossier dans les données"; }
+    });
+    if (!rows.children.length) rows.innerHTML = `<p class="state">Aucun amendement.</p>`;
+    app.querySelector("#n-amdts").textContent = `${rows.querySelectorAll(".amdt").length} / ${amdts.total}`;
+  });
+
+  await Promise.all([tab !== "amendements" && loadTextes(), tab !== "textes" && loadAmdts()]);
+  // En vue « Tout », on montre un aperçu de chaque liste : « Voir tous… » passe sur l'onglet.
+  if (tab === "tout") app.querySelectorAll(".more").forEach((m) => m.remove());
 }
 
 function card(d, nbAmdts) {
@@ -318,7 +354,10 @@ const sortClass = (s) => (s in SORTS ? SORTS[s] : "wait");
 async function textePage(dossierUid, state) {
   app.innerHTML = `<p class="state">Chargement du texte…</p>`;
   const dossier = (await get(`/dossiers/json?uid=${dossierUid}`)).data[0];
-  const docUid = dossier.documentDeposeRefUid;
+  // Venu d'un amendement : on ouvre la version du texte qu'il vise (texte de commission…).
+  const target = state.amdt ? (await get(`/amendements/json?uid=${state.amdt}`)).data[0] : null;
+  const docUid = target?.documentRefUid || dossier.documentDeposeRefUid;
+  state.docUid = docUid;
   app.querySelector(".state").textContent = "Chargement du texte et des amendements…";
   const [{ data: doc }, amdts] = await Promise.all([get(`/v2/documents/${docUid}`), getAll(`/amendements/json?documentRefUid=${docUid}&sort=numeroOrdreDepot.asc`)]);
   await loadOrganes([...amdts.data.map((a) => a.groupePolitiqueRefUid), ...amdts.data.map((a) => a.organeRefUid), dossier.commissionANRefUid]);
@@ -327,6 +366,8 @@ async function textePage(dossierUid, state) {
     alineas: doc.alineas.filter((a) => a.articleRefHash === s.hash).sort((a, b) => a.numero - b.numero) }));
   const list = amdts.data.map((a) => ({ ...a, art: articleNumber(a.divisionArticleDesignationCourte) }));
   const byArt = (n) => list.filter((a) => a.art === n);
+  const wanted = list.find((a) => a.uid === state.amdt);
+  if (wanted) { state.art = wanted.art; state.sel = wanted.uid; }
   if (state.art == null) state.art = articles.slice().sort((a, b) => byArt(b.num).length - byArt(a.num).length)[0]?.num ?? null;
   const com = organes.get(dossier.commissionANRefUid);
 
@@ -352,7 +393,7 @@ async function textePage(dossierUid, state) {
       <div><h2 style="display:inline">${amdts.total} amendements</h2>
         <span class="seg">${[["liste", "Liste"], ["etape", "Par étape"], ["groupe", "Par groupe"]].map(([v, l]) =>
           `<button data-view="${v}"${state.view === v ? ` class="on"` : ""}>${l}</button>`).join("")}</span></div>
-      <span class="mention" style="font-size:12px">Données Tricoteuses - texte déposé n° ${esc(doc.numNotice)}</span>
+      <span class="mention" style="font-size:12px">Données Tricoteuses - texte n° ${esc(doc.numNotice)}${doc.uid.includes("BTC") ? " (texte de la commission)" : " (texte déposé)"}</span>
     </div>
     <div class="split">
       <section class="amdts">
@@ -456,7 +497,7 @@ function renderLoi(articles, list, state) {
   const nb = list.filter((a) => a.art === art.num).length;
   const perAlinea = (i) => list.filter((a) => a.art === art.num && +a.alineaNumero === i).length;
   loi.innerHTML = `
-    <div class="row"><span class="mention">Texte déposé</span>
+    <div class="row"><span class="mention">${state.docUid?.includes("BTC") ? "Texte de la commission" : "Texte déposé"}</span>
       <select id="art-nav" aria-label="Article">${articles.map((a) => `<option value="${a.num}"${a === art ? " selected" : ""}>${esc(a.titre)}</option>`).join("")}</select></div>
     <div class="art-title"><h2>${esc(art.titre)}</h2><span class="badge sq">${nb} amendements</span></div>
     ${sel ? `<details><summary>Exposé sommaire du n°${esc(sel.numeroLong)}</summary><div>${esc(sel.exposeSommaire || "Non disponible.")}</div></details>` : ""}
@@ -479,8 +520,8 @@ async function route() {
   const [path, query = ""] = location.hash.slice(1).split("?");
   const params = new URLSearchParams(query);
   try {
-    if (path.startsWith("/texte/")) await textePage(path.split("/")[2], Object.assign(state, { art: null, sel: null, grp: null, sort: null, kw: "", view: state.view || "liste" }));
-    else { state.q = params.get("q") || DEFAULT_QUERY; await searchPage(state.q); }
+    if (path.startsWith("/texte/")) await textePage(path.split("/")[2], Object.assign(state, { art: null, sel: null, grp: null, sort: null, kw: "", view: state.view || "liste", amdt: params.get("amdt") }));
+    else { state.q = params.get("q") || DEFAULT_QUERY; await searchPage(state.q, params.get("tab") || "textes"); }
   } catch (e) {
     app.innerHTML = `<p class="state">Erreur de chargement : ${esc(e.message)}</p>`;
   }
@@ -488,7 +529,7 @@ async function route() {
 }
 document.getElementById("search").onsubmit = (e) => {
   e.preventDefault();
-  location.hash = `#/?q=${encodeURIComponent(new FormData(e.target).get("q"))}`;
+  location.hash = `#/?q=${encodeURIComponent(new FormData(e.target).get("q"))}&tab=tout`;
 };
 addEventListener("hashchange", route);
 route();
