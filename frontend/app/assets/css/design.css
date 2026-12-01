@@ -34,6 +34,9 @@
   --color-dw-info: #0063cb;
   --color-dw-info-fond: #e8edff;
   --color-dw-focus: #0a76f6;
+  --color-dw-action: var(--color-dw-vert-900);
+  --color-dw-marque-accent: var(--color-dw-jaune-300);
+  --color-dw-neutral-fond: var(--color-dw-gris-950);
 
   --color-dw-fond-action: var(--color-dw-vert-900);
   --color-dw-fond-action-survol: var(--color-dw-vert-800);
