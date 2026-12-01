@@ -14,13 +14,41 @@ permissions:
   pull-requests: write
 
 jobs:
+  changed:
+    # paths regarde toute la PR : un push qui ne touche pas ces dossiers (un commit vide, la
+    # doc…) ne relance rien. L'ouverture de la PR et son passage en relecture évaluent toujours,
+    # et un push dont on ne retrouve pas le commit précédent (force-push) aussi.
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.diff.outputs.run }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          ACTION: ${{ github.event.action }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+        run: |
+          if [ "$ACTION" != synchronize ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null \
+            || ! git diff --quiet "$BEFORE" "$AFTER" -- projection scripts/eval_corpus.py \
+              .github/workflows/eval.yml; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
   eval:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
     runs-on: ubuntu-latest
     strategy:
       matrix:
         split: ${{ fromJSON(github.event.pull_request.draft && '["dev"]' || '["dev", "test"]') }}
     env:
       SPLIT: ${{ matrix.split }}
+      COMMIT: ${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@v5
 
@@ -40,7 +68,7 @@ jobs:
         run: |
           uv run python -m projection.eval.run --split "$SPLIT" | tee eval.txt
           {
-            echo "### Evaluation on \`$SPLIT\`"
+            echo "### Evaluation on \`$SPLIT\`, commit \`${COMMIT:0:7}\`"
             echo '```text'
             cat eval.txt
             echo '```'
@@ -48,9 +76,10 @@ jobs:
           cat comment.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Comment on the PR
-        # Une PR venant d'un fork ne peut pas écrire sur le repo : le résumé du job suffit alors.
+        # Un nouveau commentaire par run. Une PR venant d'un fork ne peut pas écrire sur le repo :
+        # le résumé du job suffit alors.
         if: github.event.pull_request.head.repo.full_name == github.repository
-        uses: marocchino/sticky-pull-request-comment@v2
-        with:
-          header: eval-${{ matrix.split }}  # un commentaire par split, mis à jour à chaque run
-          path: comment.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body-file comment.md
