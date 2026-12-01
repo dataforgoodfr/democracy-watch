@@ -177,7 +177,7 @@ def main():
 def write(steps, excluded, corpus, manifest, source=None):
     """Écrit le corpus (une étape par ligne, triées) et son manifeste.
 
-    Le manifeste fige le corpus par son empreinte.
+    Le manifeste désigne le corpus par son empreinte.
     """
     steps.sort(key=lambda e: e["id"])
     body = "".join(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n" for e in steps)
@@ -205,7 +205,8 @@ def write(steps, excluded, corpus, manifest, source=None):
             },
             ensure_ascii=False,
             indent=1,
-        ),
+        )
+        + "\n",  # fin de ligne finale, exigée par pre-commit
         encoding="utf-8",
     )
     print(manifest.read_text(encoding="utf-8")[:400])
