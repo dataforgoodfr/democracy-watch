@@ -63,7 +63,7 @@ h2 { margin: 0; font-size: 24px; line-height: 32px; color: var(--texte-titre); }
 .acc img { transition: transform .15s; }
 .acc[aria-expanded="false"] img { transform: rotate(180deg); }
 .checks { display: flex; flex-direction: column; gap: 4px; padding: 8px 4px; }
-.checks[hidden] { display: none; }
+.checks[hidden], .card[hidden] { display: none; }
 .check { display: flex; gap: 10px; align-items: flex-start; padding: 2px 4px; cursor: pointer; }
 .check input { width: 22px; height: 22px; margin: 1px; accent-color: var(--fond-action); flex: none; }
 .list-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
@@ -253,7 +253,9 @@ async function searchPage(q) {
   const boxes = [...app.querySelectorAll(".checks input")];
   const filter = () => {
     const on = boxes.filter((b) => b.checked).map((b) => b.value);
-    app.querySelectorAll(".card").forEach((c) => { c.hidden = on.length > 0 && !on.includes(c.dataset.com); });
+    const cards = [...app.querySelectorAll(".card")];
+    cards.forEach((c) => { c.hidden = on.length > 0 && !on.includes(c.dataset.com); });
+    app.querySelector(".list-head .badge").textContent = cards.filter((c) => !c.hidden).length;
   };
   boxes.forEach((b) => b.addEventListener("change", filter));
   app.querySelector("#reset").onclick = () => { boxes.forEach((b) => (b.checked = false)); filter(); };
