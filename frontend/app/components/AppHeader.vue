@@ -1,5 +1,5 @@
 <template>
-  <header class="border-b border-(--dw-bordure-defaut) bg-(--dw-fond-marque)">
+  <header class="border-b border-dw-bordure-defaut bg-dw-fond-marque">
     <div
       class="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-4 md:flex-row md:items-center md:gap-8 md:px-10"
     >

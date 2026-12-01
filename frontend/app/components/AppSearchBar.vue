@@ -24,7 +24,7 @@ import { Button } from './ui/button'
     class="flex w-full min-w-0 items-center gap-3"
     @submit.prevent="submit"
   >
-    <InputGroup class="bg-(--dw-fond-surface) dw-border-forte h-12 flex-1 min-w-0">
+    <InputGroup class="bg-dw-fond-surface dw-border-forte h-12 flex-1 min-w-0">
       <InputGroupInput
         v-model="query"
         placeholder="Rechercher un texte de loi, un amendement, un article"

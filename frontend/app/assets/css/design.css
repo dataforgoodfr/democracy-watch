@@ -3,7 +3,7 @@
   Dernière synchronisation : 2026-11-24 22-41-21
 */
 
-@theme {
+@theme inline {
   --font-sans: 'Archivo', arial, sans-serif;
   --font-loi: 'Spectral', georgia, serif;
 
@@ -35,6 +35,25 @@
   --color-dw-info-fond: #e8edff;
   --color-dw-focus: #0a76f6;
 
+  --color-dw-fond-action: var(--color-dw-vert-900);
+  --color-dw-fond-action-survol: var(--color-dw-vert-800);
+  --color-dw-texte-action: var(--color-dw-vert-900);
+  --color-dw-bordure-action: var(--color-dw-vert-900);
+  --color-dw-fond-marque: var(--color-dw-jaune-100);
+  --color-dw-fond-marque-accent: var(--color-dw-jaune-300);
+  --color-dw-texte-inverse: var(--color-dw-jaune-100);
+  --color-dw-texte-accent: var(--color-dw-sarcelle-700);
+  --color-dw-fond-selection: var(--color-dw-sarcelle-50);
+
+  --color-dw-texte-titre: var(--color-dw-gris-50);
+  --color-dw-texte-defaut: var(--color-dw-gris-200);
+  --color-dw-texte-mention: var(--color-dw-gris-425);
+  --color-dw-bordure-defaut: var(--color-dw-gris-900);
+  --color-dw-bordure-forte: var(--color-dw-gris-425);
+  --color-dw-fond-neutre: var(--color-dw-gris-950);
+  --color-dw-fond-page: var(--color-dw-gris-975);
+  --color-dw-fond-surface: var(--color-dw-blanc);
+
   --spacing-dw-1v: 4px;
   --spacing-dw-2v: 8px;
   --spacing-dw-3v: 12px;
@@ -52,36 +71,6 @@
   --radius-dw-pilule: 999px;
 
   --shadow-dw-eleve: 0 6px 18px rgba(0, 0, 18, 0.16);
-}
-
-:root {
-  --dw-fond-action: var(--color-dw-vert-900);
-  --dw-fond-action-survol: var(--color-dw-vert-800);
-  --dw-texte-action: var(--color-dw-vert-900);
-  --dw-bordure-action: var(--color-dw-vert-900);
-  --dw-fond-marque: var(--color-dw-jaune-100);
-  --dw-fond-marque-accent: var(--color-dw-jaune-300);
-  --dw-texte-inverse: var(--color-dw-jaune-100);
-  --dw-texte-accent: var(--color-dw-sarcelle-700);
-  --dw-fond-selection: var(--color-dw-sarcelle-50);
-
-  --dw-texte-titre: var(--color-dw-gris-50);
-  --dw-texte-defaut: var(--color-dw-gris-200);
-  --dw-texte-mention: var(--color-dw-gris-425);
-  --dw-bordure-defaut: var(--color-dw-gris-900);
-  --dw-bordure-forte: var(--color-dw-gris-425);
-  --dw-fond-neutre: var(--color-dw-gris-950);
-  --dw-fond-page: var(--color-dw-gris-975);
-  --dw-fond-surface: var(--color-dw-blanc);
-
-  --dw-statut-erreur: var(--color-dw-erreur);
-  --dw-statut-erreur-fond: var(--color-dw-erreur-fond);
-  --dw-statut-succes: var(--color-dw-succes);
-  --dw-statut-succes-fond: var(--color-dw-succes-fond);
-  --dw-statut-avertissement: var(--color-dw-avertissement);
-  --dw-statut-avertissement-fond: var(--color-dw-avertissement-fond);
-  --dw-statut-info: var(--color-dw-info);
-  --dw-statut-info-fond: var(--color-dw-info-fond);
 }
 
 @utility dw-text-chapo {
@@ -112,7 +101,7 @@
   line-height: 1.875rem;
 }
 @utility dw-logo {
-  color: var(--dw-texte-action);
+  color: --theme(--color-dw-texte-action);
   font-size: 1.625rem;
   font-style: italic;
   font-weight: 800;
@@ -120,15 +109,15 @@
 }
 
 @utility dw-border-defaut {
-  border: 1px solid var(--dw-bordure-defaut);
+  border: 1px solid --theme(--color-dw-bordure-defaut);
 }
 
 @utility dw-border-forte {
-  border: 1px solid var(--dw-bordure-forte);
+  border: 1px solid --theme(--color-dw-bordure-forte);
 }
 @utility dw-border-action {
-  border: 1px solid var(--dw-bordure-action);
+  border: 1px solid --theme(--color-dw-bordure-action);
 }
 @utility dw-accent-bas {
-  box-shadow: inset 0 -4px 0 var(--dw-bordure-action);
+  box-shadow: inset 0 -4px 0 --theme(--color-dw-bordure-action);
 }
