@@ -1,6 +1,6 @@
 import os
-
 from enum import Enum
+
 import meilisearch
 from dotenv import load_dotenv
 
@@ -20,6 +20,7 @@ class MeilisearchApiKeySelection(Enum):
 
 
 task = TaskSelection.INDEX
+
 
 class MeilisearchManager:
     def __init__(self, task: TaskSelection, data_collector: DataCollectorDuckDb):

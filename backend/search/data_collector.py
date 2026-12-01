@@ -1,8 +1,15 @@
-import duckdb
 from pathlib import Path
 
-from backend.search.constants import DOSSIERS_COLS, ARTICLES_COLS, AMENDEMENTS_COLS, \
-    DOSSIERS_TABLE, ARTICLES_TABLE, AMENDEMENTS_TABLE
+import duckdb
+
+from backend.search.constants import (
+    AMENDEMENTS_COLS,
+    AMENDEMENTS_TABLE,
+    ARTICLES_COLS,
+    ARTICLES_TABLE,
+    DOSSIERS_COLS,
+    DOSSIERS_TABLE,
+)
 
 
 class DataCollectorDuckDb:
@@ -33,4 +40,3 @@ class DataCollectorDuckDb:
 
 if __name__ == "__main__":
     pass
-
