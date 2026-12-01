@@ -63,7 +63,7 @@ h2 { margin: 0; font-size: 24px; line-height: 32px; color: var(--texte-titre); }
 .acc img { transition: transform .15s; }
 .acc[aria-expanded="false"] img { transform: rotate(180deg); }
 .checks { display: flex; flex-direction: column; gap: 4px; padding: 8px 4px; }
-.checks[hidden], .card[hidden] { display: none; }
+.checks[hidden], .card[hidden], .more[hidden] { display: none; }
 .check { display: flex; gap: 10px; align-items: flex-start; padding: 2px 4px; cursor: pointer; }
 .check input { width: 22px; height: 22px; margin: 1px; accent-color: var(--fond-action); flex: none; }
 .list-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
@@ -213,27 +213,22 @@ const groupAbbrev = (uid) => (organes.get(uid)?.libelleAbrev || "").toUpperCase(
 const groupColor = (uid) => GROUP_COLORS[groupAbbrev(uid)] || organes.get(uid)?.couleurAssociee || "#888";
 
 // ---------- Page recherche : textes de loi ----------
+// Les dossiers arrivent par pages de 10 : on charge la première, puis « Voir plus ».
 async function searchPage(q) {
   document.querySelector("#search [name=q]").value = q;
   app.innerHTML = `<p class="state">Recherche de « ${esc(q)} »…</p>`;
   const enc = encodeURIComponent(q);
-  const [dossiers, amdts] = await Promise.all([
-    get(`/dossiers/json?search=${enc}&legislature=${LEGISLATURE}&chambre=AN`),
-    get(`/amendements/json?search=${enc}&legislature=${LEGISLATURE}`),
-  ]);
-  const list = dossiers.data.filter((d) => d.xsiType !== "DossierResolutionAN");
-  await loadOrganes(list.map((d) => d.commissionANRefUid));
-  const counts = await Promise.all(list.map((d) =>
-    get(`/amendements/json?documentRefUid=${d.documentDeposeRefUid}`).then((r) => r.total).catch(() => 0)));
-  const commissions = [...new Set(list.map((d) => d.commissionANRefUid).filter(Boolean))];
+  // xsiType écarte les propositions de résolution, qui ne sont pas des textes de loi.
+  const dossiersPath = `/dossiers/json?search=${enc}&legislature=${LEGISLATURE}&chambre=AN&xsiType=DossierLegislatif_Type`;
+  const [first, amdts] = await Promise.all([get(dossiersPath), get(`/amendements/json?search=${enc}&legislature=${LEGISLATURE}`)]);
 
   app.innerHTML = `
     <section>
-      <h1>${list.length + amdts.total} résultats pour « ${esc(q)} »</h1>
+      <h1>${first.total + amdts.total} résultats pour « ${esc(q)} »</h1>
       <p class="mention" style="margin:6px 0 24px">Dans les textes de loi et les amendements déposés - Assemblée nationale</p>
       <div class="tags">
-        <span class="tag"><b>Tout - ${list.length + amdts.total}</b></span>
-        <span class="tag on"><img src="assets/check.svg" width="14" height="14" alt="">Textes de loi - ${list.length}</span>
+        <span class="tag"><b>Tout - ${first.total + amdts.total}</b></span>
+        <span class="tag on"><img src="assets/check.svg" width="14" height="14" alt="">Textes de loi - ${first.total}</span>
         <span class="tag">Amendements - ${amdts.total}</span>
       </div>
     </section>
@@ -241,27 +236,59 @@ async function searchPage(q) {
       <aside class="panel">
         <div class="panel-head"><h2>Filtres</h2><button class="link" id="reset">Réinitialiser</button></div>
         <button class="acc" aria-expanded="true">Filtrer par commission <img src="assets/chevron.svg" width="20" height="20" alt=""></button>
-        <div class="checks">${commissions.map((c) => `<label class="check"><input type="checkbox" value="${c}">
-          ${esc(organes.get(c)?.libelleAbrege || c)}</label>`).join("") || `<span class="mention">Aucune commission</span>`}</div>
+        <div class="checks"></div>
+        <p class="mention" style="margin:0 4px">Porte sur les textes affichés.</p>
       </aside>
       <section>
-        <div class="list-head"><h2>Textes de loi <span class="badge sq">${list.length}</span></h2></div>
-        <div class="cards">${list.map((d, i) => card(d, counts[i])).join("") || `<p class="state">Aucun texte.</p>`}</div>
+        <div class="list-head"><h2>Textes de loi <span class="badge sq"></span></h2></div>
+        <div class="cards"></div>
+        <button class="more" id="more" hidden>Voir plus de textes</button>
       </section>
     </div>`;
 
-  const boxes = [...app.querySelectorAll(".checks input")];
+  const checks = app.querySelector(".checks"), cards = app.querySelector(".cards"), more = app.querySelector("#more");
+  const boxes = () => [...checks.querySelectorAll("input")];
   const filter = () => {
-    const on = boxes.filter((b) => b.checked).map((b) => b.value);
-    const cards = [...app.querySelectorAll(".card")];
-    cards.forEach((c) => { c.hidden = on.length > 0 && !on.includes(c.dataset.com); });
-    app.querySelector(".list-head .badge").textContent = cards.filter((c) => !c.hidden).length;
+    const on = boxes().filter((b) => b.checked).map((b) => b.value);
+    const all = [...cards.querySelectorAll(".card")];
+    all.forEach((c) => { c.hidden = on.length > 0 && !on.includes(c.dataset.com); });
+    const n = all.filter((c) => !c.hidden).length;
+    app.querySelector(".list-head .badge").textContent = on.length ? n : `${n} / ${first.total}`;
   };
-  boxes.forEach((b) => b.addEventListener("change", filter));
-  app.querySelector("#reset").onclick = () => { boxes.forEach((b) => (b.checked = false)); filter(); };
+
+  let page = 0;
+  const loadMore = async () => {
+    page++;
+    more.disabled = true; more.textContent = "Chargement…";
+    const list = (page === 1 ? first : await get(`${dossiersPath}&page=${page}`)).data;
+    await loadOrganes(list.map((d) => d.commissionANRefUid));
+    const counts = await Promise.all(list.map((d) =>
+      get(`/amendements/json?documentRefUid=${d.documentDeposeRefUid}`).then((r) => r.total).catch(() => 0)));
+    cards.insertAdjacentHTML("beforeend", list.map((d, i) => card(d, counts[i])).join(""));
+    // Ajoute les commissions qui n'étaient pas encore dans le filtre.
+    const known = new Set(boxes().map((b) => b.value));
+    list.map((d) => d.commissionANRefUid).filter((c) => c && !known.has(c) && known.add(c)).forEach((c) => {
+      checks.insertAdjacentHTML("beforeend", `<label class="check"><input type="checkbox" value="${c}">${esc(organes.get(c)?.libelleAbrege || c)}</label>`);
+      checks.lastElementChild.querySelector("input").addEventListener("change", filter);
+    });
+    if (!cards.children.length) cards.innerHTML = `<p class="state">Aucun texte.</p>`;
+    more.hidden = page >= first.pages; more.disabled = false; more.textContent = "Voir plus de textes";
+    filter();
+  };
+  more.onclick = loadMore;
+  // Chargement automatique quand le bouton « Voir plus » arrive à l'écran (bas de page).
+  new IntersectionObserver(async ([e]) => {
+    while (e.isIntersecting && !more.hidden && !more.disabled && more.isConnected) {
+      await loadMore();
+      const r = more.getBoundingClientRect();
+      if (r.top > innerHeight + 200) break;
+    }
+  }, { rootMargin: "200px" }).observe(more);
+  app.querySelector("#reset").onclick = () => { boxes().forEach((b) => (b.checked = false)); filter(); };
   const acc = app.querySelector(".acc");
   acc.onclick = () => { const open = acc.getAttribute("aria-expanded") === "true";
-    acc.setAttribute("aria-expanded", !open); acc.nextElementSibling.hidden = open; };
+    acc.setAttribute("aria-expanded", !open); checks.hidden = open; };
+  await loadMore();
 }
 
 function card(d, nbAmdts) {
