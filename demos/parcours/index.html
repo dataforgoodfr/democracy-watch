@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Democracy Watch · parcours</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,700;1,9..40,800&family=Spectral:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Proto « V0.1 - Parcours prototypé » (Figma), branché sur l'API publique Tricoteuses. */
+:root {
+  --fond-page: #f6f6f6; --fond-marque: #f5fac4; --fond-surface: #fff; --fond-neutre: #eee;
+  --fond-action: #17322e; --fond-selection: #e3f4f1;
+  --bordure: #ddd; --bordure-forte: #666;
+  --texte-titre: #161616; --texte: #3a3a3a; --texte-mention: #666; --texte-action: #17322e; --texte-inverse: #f5fac4;
+  --info: #0063cb; --info-fond: #e8edff; --succes: #18753c; --succes-fond: #b8fec9;
+  --erreur: #ce0500; --erreur-fond: #ffe9e9; --alerte: #b34000; --alerte-fond: #ffe9e6;
+  --loi: "Spectral", Georgia, serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fond-page); color: var(--texte); font: 16px/24px "DM Sans", system-ui, sans-serif; }
+a { color: inherit; }
+button, input, select { font: inherit; }
+.u { text-decoration: underline; }
+
+/* ---- En-tête ---- */
+header { background: var(--fond-marque); border-bottom: 1px solid var(--bordure); }
+.brand { display: flex; gap: 32px; align-items: center; padding: 16px 40px; }
+.logo { display: flex; gap: 4px; align-items: center; text-decoration: none; color: var(--texte-action);
+  font-size: 22px; line-height: 28px; font-weight: 800; font-style: italic; letter-spacing: -.44px; white-space: nowrap; }
+.search { flex: 1; display: flex; gap: 12px; }
+.field { flex: 1; display: flex; gap: 12px; align-items: center; height: 48px; padding: 0 16px; background: #fff;
+  border: 1px solid var(--bordure-forte); border-radius: 4px; }
+.field input { flex: 1; border: 0; outline: 0; background: none; min-width: 0; }
+.btn { height: 48px; padding: 8px 16px; border: 0; border-radius: 4px; background: var(--fond-action); color: var(--texte-inverse); font-weight: 700; cursor: pointer; }
+.link { background: none; border: 0; padding: 4px 12px; color: var(--texte-action); font-size: 14px; font-weight: 700; text-decoration: underline; cursor: pointer; }
+
+main { padding: 40px 64px 64px; }
+h1 { margin: 0; font-size: 32px; line-height: 40px; color: var(--texte-titre); }
+h2 { margin: 0; font-size: 24px; line-height: 32px; color: var(--texte-titre); }
+.mention { color: var(--texte-mention); font-size: 14px; }
+.state { padding: 24px; color: var(--texte-mention); }
+
+/* ---- Tags, badges ---- */
+.tags { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tag { display: inline-flex; gap: 6px; align-items: center; padding: 4px 12px; border-radius: 999px; background: var(--fond-neutre);
+  color: var(--texte-titre); font-size: 14px; border: 0; text-decoration: none; white-space: nowrap; }
+.tag.on { background: var(--fond-action); color: var(--texte-inverse); }
+.tag.done { background: var(--fond-selection); color: var(--texte-action); }
+.tag.off { background: none; border: 1px solid var(--bordure); color: var(--texte-mention); }
+.badge { display: inline-flex; gap: 4px; align-items: center; padding: 2px 8px; border-radius: 999px; background: var(--fond-neutre);
+  font-size: 12px; line-height: 20px; font-weight: 700; letter-spacing: .3px; text-transform: uppercase; white-space: nowrap; }
+.badge.type { background: var(--fond-selection); color: var(--texte-titre); }
+.badge.info { background: var(--info-fond); color: var(--info); }
+.badge.sq { border-radius: 4px; }
+
+/* ---- Page recherche ---- */
+.cols { display: grid; grid-template-columns: 336px 1fr; gap: 40px; padding: 24px 0; align-items: start; }
+.panel { background: #fff; border: 1px solid var(--bordure); border-radius: 8px; padding: 24px; }
+.panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.acc { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 12px; border: 0; border-radius: 4px;
+  background: var(--fond-marque); color: var(--texte-action); font-weight: 700; text-align: left; cursor: pointer; }
+.acc img { transition: transform .15s; }
+.acc[aria-expanded="false"] img { transform: rotate(180deg); }
+.checks { display: flex; flex-direction: column; gap: 4px; padding: 8px 4px; }
+.checks[hidden] { display: none; }
+.check { display: flex; gap: 10px; align-items: flex-start; padding: 2px 4px; cursor: pointer; }
+.check input { width: 22px; height: 22px; margin: 1px; accent-color: var(--fond-action); flex: none; }
+.list-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+.cards { display: flex; flex-direction: column; gap: 16px; }
+.card { display: flex; gap: 24px; align-items: center; padding: 24px; background: #fff; border: 1px solid var(--bordure); border-radius: 8px;
+  text-decoration: none; color: inherit; }
+.card:hover { border-color: var(--texte-action); }
+.card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.card-title { font-size: 20px; line-height: 28px; font-weight: 700; color: var(--texte-action); text-decoration: underline; }
+.meta { font-size: 14px; color: var(--texte-mention); }
+.meta b { color: var(--texte); }
+
+/* ---- Page texte × amendements ---- */
+.crumb { font-size: 12px; line-height: 20px; color: var(--texte-mention); display: flex; gap: 8px; }
+.crumb a { text-decoration: none; }
+.crumb span:last-child { color: var(--texte-action); }
+.titlebar { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; margin: 24px 0; }
+.titlebar a { display: flex; gap: 4px; align-items: center; color: var(--texte-action); font-weight: 700; white-space: nowrap; }
+.views { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; border-top: 1px solid var(--bordure); padding-top: 12px; margin: 48px 0 32px; }
+.seg { display: inline-flex; padding: 4px; background: #fff; border: 1px solid var(--bordure); border-radius: 4px; margin-left: 16px; vertical-align: middle; }
+.seg button { border: 0; background: none; padding: 2px 10px; border-radius: 4px; font-size: 14px; color: var(--texte); }
+.seg button.on { background: var(--fond-action); color: var(--texte-inverse); font-weight: 700; }
+.seg button:disabled { cursor: not-allowed; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.amdts { background: #fff; border: 1px solid var(--bordure); border-radius: 8px; overflow: hidden; }
+.amdts-tools { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.amdts-tools .field { height: 40px; }
+.pills { display: flex; gap: 8px; flex-wrap: wrap; }
+.pill { appearance: none; padding: 4px 28px 4px 12px; border: 1px solid var(--bordure-forte); border-radius: 999px; font-size: 14px;
+  background: #fff url(assets/chevron.svg) no-repeat right 8px center / 14px; color: var(--texte-titre); cursor: pointer; }
+.pill.set { background-color: var(--fond-selection); border-color: var(--texte-action); font-weight: 700; }
+.amdts-count { display: flex; justify-content: space-between; font-size: 14px; font-weight: 700; color: var(--texte-titre); }
+.sec { display: flex; justify-content: space-between; padding: 8px 16px; background: var(--fond-neutre); border-top: 1px solid var(--bordure);
+  border-bottom: 1px solid var(--bordure); font-size: 12px; line-height: 20px; }
+.sec b { letter-spacing: .3px; text-transform: uppercase; }
+.amdt { display: flex; gap: 16px; align-items: center; width: 100%; padding: 12px 16px; border: 0; border-bottom: 1px solid var(--bordure);
+  background: #fff; text-align: left; cursor: pointer; }
+.amdt:hover { background: #fafafa; }
+.amdt.sel { background: var(--fond-selection); box-shadow: inset 3px 0 var(--texte-action); }
+.amdt-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.amdt-head { display: flex; gap: 8px; align-items: center; font-size: 14px; font-weight: 700; color: var(--texte-titre); white-space: nowrap; overflow: hidden; }
+.amdt-head small { font-weight: 400; font-size: 12px; color: var(--texte-mention); }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.amdt-mod { display: flex; gap: 8px; align-items: baseline; white-space: nowrap; overflow: hidden; }
+.amdt-mod span { font-size: 12px; color: var(--texte-action); }
+.amdt-mod q { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font: 16px/28px var(--loi); quotes: none; }
+.sort { padding: 2px 8px; border-radius: 4px; font-size: 12px; line-height: 20px; font-weight: 700; letter-spacing: .3px; text-transform: uppercase;
+  background: var(--fond-neutre); white-space: nowrap; }
+.sort.ok { background: var(--succes-fond); color: var(--succes); }
+.sort.ko { background: var(--erreur-fond); color: var(--erreur); }
+.sort.warn { background: var(--alerte-fond); color: var(--alerte); }
+.sort.wait { background: var(--info-fond); color: var(--info); }
+.more { display: block; width: 100%; padding: 12px; border: 0; background: none; color: var(--texte-action); font-weight: 700; text-decoration: underline; cursor: pointer; }
+.loi { background: #fff; border: 1px solid var(--bordure); border-radius: 8px; padding: 20px 24px 24px; position: sticky; top: 16px;
+  max-height: calc(100vh - 32px); overflow: auto; }
+.row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--bordure);
+  font-size: 12px; font-weight: 700; }
+.row .mention { font-size: 12px; text-transform: uppercase; letter-spacing: .3px; }
+.row select { border: 0; background: none; font-weight: 700; font-size: 14px; cursor: pointer; }
+.art-title { display: flex; gap: 8px; align-items: center; margin: 16px 0 4px; }
+.al { display: grid; grid-template-columns: 24px 1fr auto; gap: 8px 16px; padding: 10px 0; font: 16px/28px var(--loi); color: var(--texte); }
+.al .n { flex: none; width: 24px; height: 24px; margin-top: 2px; border: 1px solid var(--bordure); border-radius: 50%;
+  font: 700 11px/22px "DM Sans", sans-serif; text-align: center; color: var(--texte-mention); }
+.al.hit { background: var(--fond-selection); box-shadow: inset 3px 0 var(--texte-action); padding: 12px 12px 12px 16px; }
+.al.hit .n { background: var(--fond-action); color: var(--texte-inverse); border-color: var(--fond-action); }
+.al .t { flex: 1; min-width: 0; }
+.al .cnt { font: 700 11px/20px "DM Sans", sans-serif; background: var(--fond-action); color: var(--texte-inverse); border-radius: 999px; padding: 0 8px; height: 20px; }
+.prop { grid-column: 2 / -1; padding: 12px 16px; background: #fff; border: 1px solid var(--bordure); border-radius: 4px; }
+.prop b { display: block; font: 700 11px/20px "DM Sans", sans-serif; text-transform: uppercase; letter-spacing: .3px; color: var(--texte-titre); }
+.prop p { margin: 4px 0 0; white-space: pre-line; }
+details { border-bottom: 1px solid var(--bordure); }
+details summary { padding: 10px 0; font-size: 12px; font-weight: 700; cursor: pointer; }
+details div { font: 15px/26px var(--loi); padding-bottom: 12px; }
+
+@media (max-width: 900px) {
+  .brand { flex-wrap: wrap; padding: 16px; gap: 12px; }
+  main { padding: 24px 16px 48px; }
+  .cols, .split { grid-template-columns: 1fr; }
+  .titlebar { flex-direction: column; }
+  h1 { font-size: 24px; line-height: 32px; }
+  .loi { position: static; max-height: none; }
+  .amdt { flex-wrap: wrap; gap: 8px; }
+  .amdt-body { flex-basis: 100%; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <a class="logo" href="#/"><img src="assets/logo.svg" width="56" height="56" alt="">Democracy Watch</a>
+    <form class="search" id="search">
+      <label class="field"><img src="assets/recherche.svg" width="16" height="16" alt="">
+        <input name="q" placeholder="Mot-clé, intitulé de texte ou numéro d’amendement" aria-label="Recherche"></label>
+      <button class="btn">Rechercher</button>
+    </form>
+  </div>
+</header>
+<main id="app"></main>
+
+<script>
+// Données : API publique Tricoteuses (lecture seule, sans clé). Listes paginées par 10.
+const API = "https://parlement.tricoteuses.fr";
+const LEGISLATURE = 17;
+const DEFAULT_QUERY = "forêt";
+
+// Couleurs des groupes reprises de la maquette Figma.
+const GROUP_COLORS = { GDR: "#c70f2e", "LFI-NFP": "#b5174f", ECOS: "#24733b", SOC: "#c42961", LIOT: "#8f6300", DEM: "#b25900",
+  EPR: "#876b00", HOR: "#1a70a6", DR: "#1c57b8", UDR: "#2b2e7a", RN: "#0a295c" };
+
+const app = document.getElementById("app");
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const date = (d) => d ? new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : "";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const cache = new Map();
+
+async function get(path) {
+  if (cache.has(path)) return cache.get(path);
+  const res = await fetch(API + path);
+  if (!res.ok) throw new Error(`${res.status} sur ${path}`);
+  const out = { data: (await res.json()).data, total: +res.headers.get("total"), pages: +res.headers.get("total-page") };
+  cache.set(path, out);
+  return out;
+}
+
+// Parcourt toutes les pages d'une liste, avec une petite pause (service associatif).
+async function getAll(path, maxPages = 30) {
+  const first = await get(path);
+  const all = [...first.data];
+  for (let p = 2; p <= Math.min(first.pages, maxPages); p++) {
+    await sleep(120);
+    all.push(...(await get(`${path}&page=${p}`)).data);
+  }
+  // Par sécurité : l'API peut renvoyer un même élément sur deux pages.
+  return { data: [...new Map(all.map((x) => [x.uid, x])).values()], total: first.total };
+}
+
+// Organes (commissions, groupes) par lots d'uid.
+const organes = new Map();
+async function loadOrganes(uids) {
+  const missing = [...new Set(uids.filter((u) => u && !organes.has(u)))];
+  for (let i = 0; i < missing.length; i += 10) {
+    const { data } = await get(`/organes/json?uid=${missing.slice(i, i + 10).join(",")}`);
+    data.forEach((o) => organes.set(o.uid, o));
+  }
+}
+const groupAbbrev = (uid) => (organes.get(uid)?.libelleAbrev || "").toUpperCase();
+const groupColor = (uid) => GROUP_COLORS[groupAbbrev(uid)] || organes.get(uid)?.couleurAssociee || "#888";
+
+// ---------- Page recherche : textes de loi ----------
+async function searchPage(q) {
+  document.querySelector("#search [name=q]").value = q;
+  app.innerHTML = `<p class="state">Recherche de « ${esc(q)} »…</p>`;
+  const enc = encodeURIComponent(q);
+  const [dossiers, amdts] = await Promise.all([
+    get(`/dossiers/json?search=${enc}&legislature=${LEGISLATURE}&chambre=AN`),
+    get(`/amendements/json?search=${enc}&legislature=${LEGISLATURE}`),
+  ]);
+  const list = dossiers.data.filter((d) => d.xsiType !== "DossierResolutionAN");
+  await loadOrganes(list.map((d) => d.commissionANRefUid));
+  const counts = await Promise.all(list.map((d) =>
+    get(`/amendements/json?documentRefUid=${d.documentDeposeRefUid}`).then((r) => r.total).catch(() => 0)));
+  const commissions = [...new Set(list.map((d) => d.commissionANRefUid).filter(Boolean))];
+
+  app.innerHTML = `
+    <section>
+      <h1>${list.length + amdts.total} résultats pour « ${esc(q)} »</h1>
+      <p class="mention" style="margin:6px 0 24px">Dans les textes de loi et les amendements déposés - Assemblée nationale</p>
+      <div class="tags">
+        <span class="tag"><b>Tout - ${list.length + amdts.total}</b></span>
+        <span class="tag on"><img src="assets/check.svg" width="14" height="14" alt="">Textes de loi - ${list.length}</span>
+        <span class="tag">Amendements - ${amdts.total}</span>
+      </div>
+    </section>
+    <div class="cols">
+      <aside class="panel">
+        <div class="panel-head"><h2>Filtres</h2><button class="link" id="reset">Réinitialiser</button></div>
+        <button class="acc" aria-expanded="true">Filtrer par commission <img src="assets/chevron.svg" width="20" height="20" alt=""></button>
+        <div class="checks">${commissions.map((c) => `<label class="check"><input type="checkbox" value="${c}">
+          ${esc(organes.get(c)?.libelleAbrege || c)}</label>`).join("") || `<span class="mention">Aucune commission</span>`}</div>
+      </aside>
+      <section>
+        <div class="list-head"><h2>Textes de loi <span class="badge sq">${list.length}</span></h2></div>
+        <div class="cards">${list.map((d, i) => card(d, counts[i])).join("") || `<p class="state">Aucun texte.</p>`}</div>
+      </section>
+    </div>`;
+
+  const boxes = [...app.querySelectorAll(".checks input")];
+  const filter = () => {
+    const on = boxes.filter((b) => b.checked).map((b) => b.value);
+    app.querySelectorAll(".card").forEach((c) => { c.hidden = on.length > 0 && !on.includes(c.dataset.com); });
+  };
+  boxes.forEach((b) => b.addEventListener("change", filter));
+  app.querySelector("#reset").onclick = () => { boxes.forEach((b) => (b.checked = false)); filter(); };
+  const acc = app.querySelector(".acc");
+  acc.onclick = () => { const open = acc.getAttribute("aria-expanded") === "true";
+    acc.setAttribute("aria-expanded", !open); acc.nextElementSibling.hidden = open; };
+}
+
+function card(d, nbAmdts) {
+  const com = organes.get(d.commissionANRefUid);
+  return `<a class="card" href="#/texte/${d.uid}" data-com="${d.commissionANRefUid || ""}">
+    <div class="card-body">
+      <div class="tags"><span class="badge type">${esc(d.typeInitiative || "Texte")}</span><span class="badge">${esc(d.statut || d.etat)}</span></div>
+      <span class="card-title">${esc(d.titre)}</span>
+      <span class="meta">${com ? `<b>${esc(com.libelle)} (au fond)</b> - ` : ""}Déposé le ${date(d.dateDepot)}</span>
+      <span class="meta">${nbAmdts ? `${nbAmdts} amendements déposés sur le texte initial` : "Pas encore d’amendement sur le texte initial"}</span>
+    </div>
+    <img src="assets/fleche.svg" width="24" height="24" alt="">
+  </a>`;
+}
+
+// ---------- Page texte × amendements ----------
+// « ART. 6 », « APRÈS ART. PREMIER », « Article 1er » → numéro d'article (1 pour premier/1er).
+function articleNumber(label) {
+  const m = String(label || "").toUpperCase().match(/ART(?:ICLE|\.)?\s*(PREMIER|1ER|\d+)/);
+  if (!m) return null;
+  return /PREMIER|1ER/.test(m[1]) ? 1 : +m[1];
+}
+
+const SORTS = { "Adopté": "ok", "Rejeté": "ko", "Irrecevable": "warn", "Irrecevable 40": "warn", "Tombé": "", "Retiré": "", "Non soutenu": "" };
+const sortClass = (s) => (s in SORTS ? SORTS[s] : "wait");
+
+async function textePage(dossierUid, state) {
+  app.innerHTML = `<p class="state">Chargement du texte…</p>`;
+  const dossier = (await get(`/dossiers/json?uid=${dossierUid}`)).data[0];
+  const docUid = dossier.documentDeposeRefUid;
+  app.querySelector(".state").textContent = "Chargement du texte et des amendements…";
+  const [{ data: doc }, amdts] = await Promise.all([get(`/v2/documents/${docUid}`), getAll(`/amendements/json?documentRefUid=${docUid}&sort=numeroOrdreDepot.asc`)]);
+  await loadOrganes([...amdts.data.map((a) => a.groupePolitiqueRefUid), ...amdts.data.map((a) => a.organeRefUid), dossier.commissionANRefUid]);
+
+  const articles = doc.subdivisions.filter((s) => s.type === "Article").map((s) => ({ ...s, num: articleNumber(s.titre),
+    alineas: doc.alineas.filter((a) => a.articleRefHash === s.hash).sort((a, b) => a.numero - b.numero) }));
+  const list = amdts.data.map((a) => ({ ...a, art: articleNumber(a.divisionArticleDesignationCourte) }));
+  const byArt = (n) => list.filter((a) => a.art === n);
+  if (state.art == null) state.art = articles.slice().sort((a, b) => byArt(b.num).length - byArt(a.num).length)[0]?.num ?? null;
+  const com = organes.get(dossier.commissionANRefUid);
+
+  app.innerHTML = `
+    <section>
+      <nav class="crumb"><a href="#/?q=${encodeURIComponent(state.q || DEFAULT_QUERY)}">Recherche « ${esc(state.q || DEFAULT_QUERY)} »</a><span>›</span>
+        <span>${esc(doc.titrePrincipalCourt || dossier.titre)}</span></nav>
+      <div class="titlebar"><h1>${esc(doc.titrePrincipalCourt || dossier.titre)}</h1>
+        <a href="https://www.assemblee-nationale.fr/dyn/${LEGISLATURE}/dossiers/${dossier.uid}" target="_blank" rel="noopener">
+          <span class="u">Dossier législatif sur assemblee-nationale.fr</span><img src="assets/lien-externe.svg" width="16" height="16" alt=""></a></div>
+      <div class="tags" style="margin-bottom:16px">
+        <span class="badge info sq">${esc(dossier.typeInitiative)}</span>
+        ${com ? `<span class="badge sq">${esc(com.libelleAbrege)} (au fond)</span>` : ""}
+        <span class="badge sq">N° ${esc(doc.numNotice)}</span>
+      </div>
+      <div class="tags">
+        <span class="tag done"><img src="assets/check.svg" width="14" height="14" alt="" style="filter:invert(1)">Dépôt - ${date(dossier.dateDepot)}</span>
+        <span class="tag on">${esc(dossier.statut)}</span>
+        <span class="tag off">Adoption définitive</span>
+      </div>
+    </section>
+    <div class="views">
+      <div><h2 style="display:inline">${amdts.total} amendements</h2>
+        <span class="seg">${[["liste", "Liste"], ["etape", "Par étape"], ["groupe", "Par groupe"]].map(([v, l]) =>
+          `<button data-view="${v}"${state.view === v ? ` class="on"` : ""}>${l}</button>`).join("")}</span></div>
+      <span class="mention" style="font-size:12px">Données Tricoteuses - texte déposé n° ${esc(doc.numNotice)}</span>
+    </div>
+    <div class="split">
+      <section class="amdts">
+        <div class="amdts-tools">
+          <label class="field"><img src="assets/recherche.svg" width="16" height="16" alt="">
+            <input id="kw" placeholder="Rechercher par mot clé, par numéro" value="${esc(state.kw || "")}"></label>
+          <div class="pills">
+            ${pill("grp", "Auteurs", [...new Set(list.map((a) => a.groupePolitiqueRefUid).filter(Boolean))].map((g) => [g, groupAbbrev(g) || g]), state.grp)}
+            ${pill("art", "Article", articles.map((a) => [a.num, `Art. ${a.num} (${byArt(a.num).length})`]), state.art)}
+            ${pill("sort", "Sorts", [...new Set(list.map((a) => a.sortAmendement).filter(Boolean))].map((s) => [s, s]), state.sort)}
+          </div>
+          <div class="amdts-count"><span id="count"></span><button class="link" id="reset" style="padding:0">Réinitialiser</button></div>
+        </div>
+        <div id="rows"></div>
+      </section>
+      <section class="loi" id="loi"></section>
+    </div>`;
+
+  const render = () => {
+    const kw = (state.kw || "").toLowerCase();
+    const shown = list.filter((a) => (state.art == null || a.art == state.art) && (!state.grp || a.groupePolitiqueRefUid === state.grp)
+      && (!state.sort || a.sortAmendement === state.sort)
+      && (!kw || `${a.numeroLong} ${a.signatairesLibelle} ${a.dispositif} ${a.exposeSommaire}`.toLowerCase().includes(kw)));
+    if (!shown.some((a) => a.uid === state.sel)) state.sel = shown[0]?.uid;
+    app.querySelector("#count").textContent = `${shown.length} amendements${state.art != null ? ` sur l’article ${state.art}` : ""}`;
+    app.querySelector("#rows").innerHTML = sections(shown, state.view).map(([title, items]) => `
+      <div class="sec"><b>${title}</b><span>${summary(items)}</span></div>
+      ${items.map(row).join("")}`).join("") || `<p class="state">Aucun amendement ne correspond.</p>`;
+    app.querySelectorAll(".amdt").forEach((b) => b.onclick = () => { state.sel = b.dataset.uid; render(); });
+    renderLoi(articles, list, state);
+  };
+
+  app.querySelectorAll(".pill").forEach((s) => s.onchange = () => { state[s.name] = s.value === "" ? null : s.value; state.sel = null; render();
+    s.classList.toggle("set", s.value !== ""); });
+  app.querySelector("#kw").oninput = (e) => { state.kw = e.target.value; render(); };
+  app.querySelectorAll(".seg button").forEach((b) => b.onclick = () => {
+    state.view = b.dataset.view;
+    app.querySelectorAll(".seg button").forEach((x) => x.classList.toggle("on", x === b));
+    render();
+  });
+  app.querySelector("#reset").onclick = () => { Object.assign(state, { grp: null, sort: null, kw: "" }); textePage(dossierUid, state); };
+  render();
+}
+
+// Découpe la liste selon la vue : un seul bloc (liste), par organe d'examen dans l'ordre
+// chronologique (étape), ou par groupe politique du plus actif au moins actif (groupe).
+function sections(items, view) {
+  if (view === "etape") {
+    const byOrgane = [...Map.groupBy(items, (a) => a.organeRefUid || "")];
+    const first = ([, xs]) => Math.min(...xs.map((a) => new Date(a.dateDepot)));
+    return byOrgane.sort((x, y) => first(x) - first(y)).map(([org, xs]) =>
+      [esc(organes.get(org)?.libelle || "Organe non renseigné"), xs]);
+  }
+  if (view === "groupe") {
+    return [...Map.groupBy(items, (a) => a.groupePolitiqueRefUid || "")].sort((x, y) => y[1].length - x[1].length)
+      .map(([g, xs]) => [g ? `<span class="dot" style="display:inline-block;margin-right:6px;background:${groupColor(g)}"></span>`
+        + `${esc(organes.get(g)?.libelle || g)} (${esc(groupAbbrev(g))})` : "Sans groupe (Gouvernement, commission…)", xs]);
+  }
+  return items.length ? [["Tous les amendements, par numéro", items]] : [];
+}
+
+// « 12 amendements · 3 adoptés · 5 rejetés »
+function summary(items) {
+  const n = (s) => items.filter((a) => a.sortAmendement === s).length;
+  return [`${items.length} amendement${items.length > 1 ? "s" : ""}`,
+    n("Adopté") && `${n("Adopté")} adopté${n("Adopté") > 1 ? "s" : ""}`,
+    n("Rejeté") && `${n("Rejeté")} rejeté${n("Rejeté") > 1 ? "s" : ""}`].filter(Boolean).join(" · ");
+}
+
+function pill(name, label, options, value) {
+  return `<select class="pill${value != null && value !== "" ? " set" : ""}" name="${name}" aria-label="${label}">
+    <option value="">${label}</option>${options.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(value) ? " selected" : ""}>${label} : ${esc(l)}</option>`).join("")}</select>`;
+}
+
+// Le dispositif arrive avec des retours à la ligne au milieu des phrases : on ne garde que les paragraphes.
+const para = (s) => String(s ?? "").replace(/\s*\n(?!\s*\n)\s*/g, " ");
+
+function firstSigner(a) { return (a.signatairesLibelle || "").split(",")[0].trim() || "Auteur inconnu"; }
+
+function row(a) {
+  const g = a.groupePolitiqueRefUid;
+  const where = [a.divisionArticleDesignationCourte, a.alineaNumero > 0 ? `al. ${a.alineaNumero}` : ""].filter(Boolean).join(", ");
+  return `<button class="amdt" data-uid="${a.uid}">
+    <div class="amdt-body">
+      <div class="amdt-head">n°${esc(a.numeroLong)}
+        ${g ? `<span class="dot" style="background:${groupColor(g)}"></span>` : ""}
+        <span style="color:${g ? groupColor(g) : "inherit"}">${esc(firstSigner(a))}${g ? ` (${esc(groupAbbrev(g))})` : ""}</span>
+        ${a.nombreCoSignataires ? `<small>+${a.nombreCoSignataires} cosignataires</small>` : `<small>Sans cosignataire</small>`}</div>
+      <div class="amdt-mod"><span>${esc(where)}</span><q>${esc(a.dispositif)}</q></div>
+    </div>
+    <span class="sort ${sortClass(a.sortAmendement)}">${esc(a.sortAmendement || "—")}</span>
+  </button>`;
+}
+
+function renderLoi(articles, list, state) {
+  document.querySelectorAll(".amdt").forEach((b) => b.classList.toggle("sel", b.dataset.uid === state.sel));
+  const art = articles.find((a) => a.num == state.art) || articles[0];
+  const sel = list.find((a) => a.uid === state.sel);
+  const loi = app.querySelector("#loi");
+  if (!art) { loi.innerHTML = `<p class="state">Texte non découpé en articles.</p>`; return; }
+  const nb = list.filter((a) => a.art === art.num).length;
+  const perAlinea = (i) => list.filter((a) => a.art === art.num && +a.alineaNumero === i).length;
+  loi.innerHTML = `
+    <div class="row"><span class="mention">Texte déposé</span>
+      <select id="art-nav" aria-label="Article">${articles.map((a) => `<option value="${a.num}"${a === art ? " selected" : ""}>${esc(a.titre)}</option>`).join("")}</select></div>
+    <div class="art-title"><h2>${esc(art.titre)}</h2><span class="badge sq">${nb} amendements</span></div>
+    ${sel ? `<details><summary>Exposé sommaire du n°${esc(sel.numeroLong)}</summary><div>${esc(sel.exposeSommaire || "Non disponible.")}</div></details>` : ""}
+    ${art.alineas.map((al, i) => {
+      const n = i + 1, hit = sel && sel.art === art.num && +sel.alineaNumero === n, c = perAlinea(n);
+      return `<div class="al${hit ? " hit" : ""}"><span class="n">${n}</span><span class="t">${esc(al.texte)}</span>
+        ${c ? `<span class="cnt">${c} amdt${c > 1 ? "s" : ""}</span>` : ""}
+        ${hit ? `<div class="prop"><b>N°${esc(sel.numeroLong)} - ${esc(firstSigner(sel))} - ${esc(sel.sortAmendement)}</b><p>${esc(para(sel.dispositif))}</p></div>` : ""}</div>`;
+    }).join("") || `<p class="mention">Pas d’alinéa pour cet article.</p>`}
+    ${sel && sel.art !== art.num ? "" : sel && !(sel.alineaNumero > 0) ? `<div class="prop" style="margin:12px 0 0"><b>N°${esc(sel.numeroLong)} - ${esc(firstSigner(sel))} - ${esc(sel.sortAmendement)}</b><p>${esc(para(sel.dispositif))}</p></div>` : ""}`;
+  loi.querySelector("#art-nav").onchange = (e) => {
+    state.art = e.target.value; state.sel = null;
+    const p = app.querySelector(".pill[name=art]"); p.value = state.art; p.dispatchEvent(new Event("change"));
+  };
+}
+
+// ---------- Routage ----------
+const state = {};
+async function route() {
+  const [path, query = ""] = location.hash.slice(1).split("?");
+  const params = new URLSearchParams(query);
+  try {
+    if (path.startsWith("/texte/")) await textePage(path.split("/")[2], Object.assign(state, { art: null, sel: null, grp: null, sort: null, kw: "", view: state.view || "liste" }));
+    else { state.q = params.get("q") || DEFAULT_QUERY; await searchPage(state.q); }
+  } catch (e) {
+    app.innerHTML = `<p class="state">Erreur de chargement : ${esc(e.message)}</p>`;
+  }
+  window.scrollTo(0, 0);
+}
+document.getElementById("search").onsubmit = (e) => {
+  e.preventDefault();
+  location.hash = `#/?q=${encodeURIComponent(new FormData(e.target).get("q"))}`;
+};
+addEventListener("hashchange", route);
+route();
+</script>
+</body>
+</html>
