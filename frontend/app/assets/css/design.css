@@ -9,6 +9,8 @@
 
   --color-dw-blanc: #ffffff;
   --color-dw-vert-900: #17322e;
+  --color-dw-vert-800: #2b4a44;
+
   --color-dw-jaune-100: #f5fac4;
   --color-dw-jaune-300: #edf58a;
   --color-dw-jaune-50: #f7fbdd;
@@ -54,11 +56,12 @@
 
 :root {
   --dw-fond-action: var(--color-dw-vert-900);
+  --dw-fond-action-survol: var(--color-dw-vert-800);
   --dw-texte-action: var(--color-dw-vert-900);
   --dw-bordure-action: var(--color-dw-vert-900);
   --dw-fond-marque: var(--color-dw-jaune-100);
   --dw-fond-marque-accent: var(--color-dw-jaune-300);
-  --dw-texte-inverse: var(--color-dw-vert-900);
+  --dw-texte-inverse: var(--color-dw-jaune-100);
   --dw-texte-accent: var(--color-dw-sarcelle-700);
   --dw-fond-selection: var(--color-dw-sarcelle-50);
 
