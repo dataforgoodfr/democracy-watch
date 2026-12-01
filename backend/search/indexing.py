@@ -4,8 +4,7 @@ from enum import Enum
 import meilisearch
 from dotenv import load_dotenv
 
-from backend.search.model import DossierData, ArticleData, AmendementsData
-
+from backend.search.data_collector import DataCollectorDuckDb
 
 load_dotenv()
 
@@ -23,7 +22,8 @@ class MeilisearchApiKeySelection(Enum):
 task = TaskSelection.INDEX
 
 class MeilisearchManager:
-    def __init__(self, task: TaskSelection):
+    def __init__(self, task: TaskSelection, data_collector: DataCollectorDuckDb):
+        self.data_collector = data_collector
         if task == TaskSelection.INDEX:
             self.client = meilisearch.Client(
                 os.environ.get("MEILISEARCH_URL", ""),
@@ -47,14 +47,17 @@ class MeilisearchManager:
         """
         return self.client.get_all_stats()
 
-    def create_index_dossiers(self, data: list[DossierData]):
-        pass
+    def create_index_dossiers(self, index_name: str):
+        data = self.data_collector.collect_dossiers()
+        info = self.client.index(index_name).add_documents(data, skip_creation=True)
 
-    def create_index_articles(self, data: list[ArticleData]):
-        pass
+    def create_index_articles(self, index_name: str):
+        data = self.data_collector.collect_articles()
+        info = self.client.index(index_name).add_documents(data, skip_creation=True)
 
-    def create_index_amendements(self, data: list[AmendementsData]):
-        pass
+    def create_index_amendements(self, index_name: str):
+        data = self.data_collector.collect_amendements()
+        info = self.client.index(index_name).add_documents(data, skip_creation=True)
 
 
 if __name__ == "__main__":
