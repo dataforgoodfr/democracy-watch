@@ -16,8 +16,9 @@ permissions:
 jobs:
   changed:
     # paths regarde toute la PR : un push qui ne touche pas ces dossiers (un commit vide, la
-    # doc…) ne relance rien. L'ouverture de la PR et son passage en relecture évaluent toujours,
-    # et un push dont on ne retrouve pas le commit précédent (force-push) aussi.
+    # doc…) ne relance rien. L'ouverture de la PR, sa réouverture et son passage en relecture
+    # évaluent toujours, et un push dont on ne retrouve pas le commit précédent (typiquement après
+    # un force-push) aussi.
     runs-on: ubuntu-latest
     outputs:
       run: ${{ steps.diff.outputs.run }}
