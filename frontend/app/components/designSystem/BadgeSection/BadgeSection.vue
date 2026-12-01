@@ -1,7 +1,7 @@
 <template>
   <DesignSystemSection>
     <template #title>
-      Badge de statut - <span class="text-blue-600">DSFR fr-badge</span>
+      Badge de statut - <span class="text-blue-600"><a href="https://ui.nuxt.com/docs/components/badge" target="_blank">NUXT UI - Badge</a></span>
     </template>
 
     <template #subtitle>
