@@ -29,7 +29,7 @@ header { background: var(--fond-marque); border-bottom: 1px solid var(--bordure)
 .logo { display: flex; gap: 4px; align-items: center; text-decoration: none; color: var(--texte-action);
   font-size: 22px; line-height: 28px; font-weight: 800; font-style: italic; letter-spacing: -.44px; white-space: nowrap; }
 .search { flex: 1; display: flex; gap: 12px; }
-.field { flex: 1; display: flex; gap: 12px; align-items: center; height: 48px; padding: 0 16px; background: #fff;
+.field { flex: 1; min-width: 0; display: flex; gap: 12px; align-items: center; height: 48px; padding: 0 16px; background: #fff;
   border: 1px solid var(--bordure-forte); border-radius: 4px; }
 .field input { flex: 1; border: 0; outline: 0; background: none; min-width: 0; }
 .btn { height: 48px; padding: 8px 16px; border: 0; border-radius: 4px; background: var(--fond-action); color: var(--texte-inverse); font-weight: 700; cursor: pointer; }
@@ -56,9 +56,10 @@ h2 { margin: 0; font-size: 24px; line-height: 32px; color: var(--texte-titre); }
 
 /* ---- Page recherche ---- */
 .cols { display: grid; grid-template-columns: 336px 1fr; gap: 40px; padding: 24px 0; align-items: start; }
-.cols.solo { grid-template-columns: 1fr; }
+.filters { display: flex; flex-direction: column; gap: 16px; }
+.filters h3 { margin: 8px 0 0; font-size: 18px; color: var(--texte-titre); }
 .results { display: flex; flex-direction: column; gap: 40px; min-width: 0; }
-.panel[hidden], .results > section[hidden] { display: none; }
+.filters[hidden], .results > section[hidden] { display: none; }
 .panel { background: #fff; border: 1px solid var(--bordure); border-radius: 8px; padding: 24px; }
 .panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
 .acc { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 12px; border: 0; border-radius: 4px;
@@ -143,6 +144,7 @@ details div { font: 15px/26px var(--loi); padding-bottom: 12px; }
 
 @media (max-width: 900px) {
   .brand { flex-wrap: wrap; padding: 16px; gap: 12px; }
+  .search { flex-basis: 100%; min-width: 0; }
   main { padding: 24px 16px 48px; }
   .cols, .split { grid-template-columns: 1fr; }
   .titlebar { flex-direction: column; }
@@ -216,25 +218,64 @@ const groupAbbrev = (uid) => (organes.get(uid)?.libelleAbrev || "").toUpperCase(
 const groupColor = (uid) => GROUP_COLORS[groupAbbrev(uid)] || organes.get(uid)?.couleurAssociee || "#888";
 
 // ---------- Page recherche : textes de loi et amendements ----------
-// Liste paginée par 10 : « Voir plus » charge la page suivante, aussi déclenché quand le
-// bouton arrive à l'écran (bas de page). onPage reçoit chaque page et l'affiche.
-function pager(first, path, more, onPage) {
-  let page = 0;
-  const loadMore = async () => {
-    page++;
+const MAX_TEXT_PAGES = 10; // 100 textes au plus, chargés d'un coup pour pouvoir les filtrer
+const SORT_OPTIONS = ["Adopté", "Rejeté", "Retiré", "Non soutenu", "Tombé", "Irrecevable", "En traitement"];
+const AUTHOR_TYPES = ["Député", "Rapporteur", "Gouvernement"];
+
+// Groupe de l'auteur principal d'un dossier, lu sur sa fiche acteur (l'API ne sait pas filtrer
+// les dossiers ni les amendements par groupe : erreur 500).
+const acteurGroups = new Map();
+async function loadActeurGroups(uids) {
+  const missing = [...new Set(uids.filter((u) => u && !acteurGroups.has(u)))];
+  for (let i = 0; i < missing.length; i += 10) {
+    const { data } = await get(`/acteurs/json?uid=${missing.slice(i, i + 10).join(",")}`);
+    data.forEach((a) => acteurGroups.set(a.uid, a.groupeParlementaireUid));
+  }
+  await loadOrganes([...acteurGroups.values()]);
+}
+
+// Bouton « Voir plus », aussi déclenché quand il arrive à l'écran (bas de page).
+function autoLoad(more, loadNext, hasMore) {
+  const run = async () => {
     more.disabled = true; more.textContent = "Chargement…";
-    await onPage((page === 1 ? first : await get(`${path}&page=${page}`)).data);
-    more.hidden = page >= first.pages; more.disabled = false; more.textContent = "Voir plus";
+    await loadNext();
+    more.hidden = !hasMore(); more.disabled = false; more.textContent = "Voir plus";
   };
-  more.onclick = loadMore;
+  more.onclick = run;
   new IntersectionObserver(async ([e]) => {
     // offsetParent est nul quand l'onglet qui contient la liste est masqué.
     while (e.isIntersecting && !more.hidden && !more.disabled && more.isConnected && more.offsetParent) {
-      await loadMore();
+      await run();
       if (more.getBoundingClientRect().top > innerHeight + 200) break;
     }
   }, { rootMargin: "200px" }).observe(more);
-  return loadMore;
+  more.hidden = !hasMore();
+  return run;
+}
+
+// Accordéon de filtres. options : [valeur, libellé, couleur?]. type : checkbox ou radio.
+function filterGroup(key, title, options, type = "checkbox") {
+  if (options.length < 2) return ""; // un seul choix : filtre inutile
+  return `<div class="fgroup" data-key="${key}">
+    <button class="acc" type="button" aria-expanded="true">${title} <img src="assets/chevron.svg" width="20" height="20" alt=""></button>
+    <div class="checks">${options.map(([v, l, c]) => `<label class="check"><input type="${type}" name="${key}" value="${esc(v)}"${type === "radio" && v === "" ? " checked" : ""}>
+      <span${c ? ` style="color:${c};font-weight:700"` : ""}>${c ? "● " : ""}${esc(l)}</span></label>`).join("")}</div></div>`;
+}
+
+// Nombre d'amendements par texte, rempli carte par carte (une requête chacune, mise en cache).
+async function fillCounts(root) {
+  for (const el of root.querySelectorAll("[data-doc]:not([data-done])")) {
+    el.dataset.done = "1";
+    const n = await get(`/amendements/json?documentRefUid=${el.dataset.doc}`).then((r) => r.total).catch(() => 0);
+    el.textContent = n ? `${n} amendements déposés sur le texte initial` : "Pas encore d’amendement sur le texte initial";
+  }
+}
+
+// Options d'un filtre à partir des textes chargés, avec leur nombre, les plus fréquentes d'abord.
+function countOptions(items, keyOf, labelOf, colorOf = () => null) {
+  const counts = new Map();
+  items.forEach((d) => { const k = keyOf(d); if (k) counts.set(k, (counts.get(k) || 0) + 1); });
+  return [...counts].sort((a, b) => b[1] - a[1]).map(([k, n]) => [k, `${labelOf(k)} (${n})`, colorOf(k)]);
 }
 
 async function searchPage(q, tab) {
@@ -243,8 +284,26 @@ async function searchPage(q, tab) {
   const enc = encodeURIComponent(q);
   // xsiType écarte les propositions de résolution, qui ne sont pas des textes de loi.
   const dossiersPath = `/dossiers/json?search=${enc}&legislature=${LEGISLATURE}&chambre=AN&xsiType=DossierLegislatif_Type`;
-  const amdtsPath = `/amendements/json?search=${enc}&legislature=${LEGISLATURE}&chambre=AN`;
-  const [dossiers, amdts] = await Promise.all([get(dossiersPath), get(amdtsPath)]);
+  const amdtsBase = `/amendements/json?search=${enc}&legislature=${LEGISLATURE}&chambre=AN`;
+  const [dossiers, amdts] = await Promise.all([get(dossiersPath), get(amdtsBase)]);
+
+  // Textes : on charge tout (jusqu'à 100) pour filtrer côté navigateur.
+  const textes = [...dossiers.data];
+  if (tab !== "amendements") {
+    app.querySelector(".state").textContent = `Chargement des ${dossiers.total} textes de loi…`;
+    for (let p = 2; p <= Math.min(dossiers.pages, MAX_TEXT_PAGES); p++) {
+      await sleep(120);
+      textes.push(...(await get(`${dossiersPath}&page=${p}`)).data);
+    }
+    await loadOrganes(textes.map((d) => d.commissionANRefUid));
+    await loadActeurGroups(textes.map((d) => d.acteurPrincipalRefUid));
+  }
+  const TEXT_FILTERS = {
+    "t-grp": (d) => acteurGroups.get(d.acteurPrincipalRefUid),
+    "t-com": (d) => d.commissionANRefUid,
+    "t-statut": (d) => d.statut,
+    "t-type": (d) => d.typeInitiative,
+  };
   const tabLink = (t, label, n) => `<a class="tag${tab === t ? " on" : ""}" href="#/?q=${enc}&tab=${t}">
     ${tab === t ? `<img src="assets/check.svg" width="14" height="14" alt="">` : ""}${label} - ${n}</a>`;
 
@@ -254,87 +313,119 @@ async function searchPage(q, tab) {
       <p class="mention" style="margin:6px 0 24px">Dans les textes de loi et les amendements déposés - Assemblée nationale</p>
       <div class="tags">${tabLink("tout", "Tout", dossiers.total + amdts.total)}${tabLink("textes", "Textes de loi", dossiers.total)}${tabLink("amendements", "Amendements", amdts.total)}</div>
     </section>
-    <div class="cols${tab === "amendements" ? " solo" : ""}">
-      <aside class="panel"${tab === "amendements" ? " hidden" : ""}>
+    <div class="cols">
+      <aside class="panel">
         <div class="panel-head"><h2>Filtres</h2><button class="link" id="reset">Réinitialiser</button></div>
-        <button class="acc" aria-expanded="true">Filtrer par commission <img src="assets/chevron.svg" width="20" height="20" alt=""></button>
-        <div class="checks"></div>
-        <p class="mention" style="margin:0 4px">Porte sur les textes affichés.</p>
+        <div class="filters"${tab === "amendements" ? " hidden" : ""}>
+          ${tab === "tout" ? `<h3>Textes de loi</h3>` : ""}
+          ${filterGroup("t-grp", "Groupe de l’auteur·ice", countOptions(textes, TEXT_FILTERS["t-grp"], groupAbbrev, groupColor))}
+          ${filterGroup("t-com", "Commission au fond", countOptions(textes, TEXT_FILTERS["t-com"], (c) => organes.get(c)?.libelleAbrege || c))}
+          ${filterGroup("t-statut", "Étape", countOptions(textes, TEXT_FILTERS["t-statut"], (x) => x))}
+          ${filterGroup("t-type", "Type de texte", countOptions(textes, TEXT_FILTERS["t-type"], (x) => x))}
+          ${dossiers.total > textes.length && tab !== "amendements" ? `<p class="mention">Filtres calculés sur les ${textes.length} premiers textes.</p>` : ""}
+        </div>
+        <div class="filters"${tab === "textes" ? " hidden" : ""}>
+          ${tab === "tout" ? `<h3>Amendements</h3>` : ""}
+          ${filterGroup("a-sort", "Sort", SORT_OPTIONS.map((x) => [x, x]))}
+          ${filterGroup("a-auteur", "Déposé par", [["", "Tous"], ...AUTHOR_TYPES.map((x) => [x, x])], "radio")}
+          <p class="mention">Pas de filtre par groupe pour les amendements : l’API Tricoteuses renvoie une erreur.</p>
+        </div>
       </aside>
       <div class="results">
         <section${tab === "amendements" ? " hidden" : ""}>
           <div class="list-head"><h2>Textes de loi <span class="badge sq" id="n-textes"></span></h2>
-            ${tab === "tout" && dossiers.pages > 1 ? `<a class="link" href="#/?q=${enc}&tab=textes">Voir tous les textes de loi</a>` : ""}</div>
+            ${tab === "tout" ? `<a class="link" href="#/?q=${enc}&tab=textes">Voir tous les textes de loi</a>` : ""}</div>
           <div class="cards"></div>
           <button class="more" id="more-textes" hidden>Voir plus</button>
         </section>
         <section${tab === "textes" ? " hidden" : ""}>
           <div class="list-head"><h2>Amendements <span class="badge sq" id="n-amdts"></span></h2>
-            ${tab === "tout" && amdts.pages > 1 ? `<a class="link" href="#/?q=${enc}&tab=amendements">Voir tous les amendements</a>` : ""}</div>
+            ${tab === "tout" ? `<a class="link" href="#/?q=${enc}&tab=amendements">Voir tous les amendements</a>` : ""}</div>
           <div class="amdts" id="amdts"></div>
           <button class="more" id="more-amdts" hidden>Voir plus</button>
         </section>
       </div>
     </div>`;
 
-  // Textes de loi, avec le filtre par commission.
-  const checks = app.querySelector(".checks"), cards = app.querySelector(".cards");
-  const boxes = () => [...checks.querySelectorAll("input")];
-  const filter = () => {
-    const on = boxes().filter((b) => b.checked).map((b) => b.value);
-    const all = [...cards.querySelectorAll(".card")];
-    all.forEach((c) => { c.hidden = on.length > 0 && !on.includes(c.dataset.com); });
-    const n = all.filter((c) => !c.hidden).length;
-    app.querySelector("#n-textes").textContent = on.length ? n : `${n} / ${dossiers.total}`;
+  const aside = app.querySelector("aside");
+  const checked = (key) => [...aside.querySelectorAll(`[data-key="${key}"] input:checked`)].map((i) => i.value).filter(Boolean);
+
+  // ---- Textes de loi : filtrés dans le navigateur, affichés par 10.
+  const cards = app.querySelector(".cards");
+  let filtered = textes, shown = 10;
+  const renderTextes = () => {
+    cards.innerHTML = filtered.slice(0, shown).map(card).join("") || `<p class="state">Aucun texte.</p>`;
+    app.querySelector("#n-textes").textContent = filtered.length;
+    fillCounts(cards);
   };
-  const loadTextes = pager(dossiers, dossiersPath, app.querySelector("#more-textes"), async (list) => {
-    await loadOrganes(list.map((d) => d.commissionANRefUid));
-    const counts = await Promise.all(list.map((d) =>
-      get(`/amendements/json?documentRefUid=${d.documentDeposeRefUid}`).then((r) => r.total).catch(() => 0)));
-    cards.insertAdjacentHTML("beforeend", list.map((d, i) => card(d, counts[i])).join(""));
-    // Ajoute les commissions qui n'étaient pas encore dans le filtre.
-    const known = new Set(boxes().map((b) => b.value));
-    list.map((d) => d.commissionANRefUid).filter((c) => c && !known.has(c) && known.add(c)).forEach((c) => {
-      checks.insertAdjacentHTML("beforeend", `<label class="check"><input type="checkbox" value="${c}">${esc(organes.get(c)?.libelleAbrege || c)}</label>`);
-      checks.lastElementChild.querySelector("input").addEventListener("change", filter);
-    });
-    if (!cards.children.length) cards.innerHTML = `<p class="state">Aucun texte.</p>`;
-    filter();
-  });
-  app.querySelector("#reset").onclick = () => { boxes().forEach((b) => (b.checked = false)); filter(); };
-  const acc = app.querySelector(".acc");
-  acc.onclick = () => { const open = acc.getAttribute("aria-expanded") === "true";
-    acc.setAttribute("aria-expanded", !open); checks.hidden = open; };
+  const runTextes = autoLoad(app.querySelector("#more-textes"), async () => { shown += 10; renderTextes(); },
+    () => tab !== "tout" && shown < filtered.length);
+  const applyTextes = () => {
+    filtered = textes.filter((d) => Object.entries(TEXT_FILTERS).every(([k, f]) => { const on = checked(k); return !on.length || on.includes(f(d)); }));
+    shown = 10; renderTextes();
+    app.querySelector("#more-textes").hidden = !(tab !== "tout" && shown < filtered.length);
+  };
 
-  // Amendements : un clic ouvre le texte, avec l'amendement sélectionné.
+  // ---- Amendements : filtrés par l'API, chargés page par page. Un clic ouvre le texte visé.
   const rows = app.querySelector("#amdts");
-  const loadAmdts = pager(amdts, amdtsPath, app.querySelector("#more-amdts"), async (list) => {
-    await loadOrganes(list.map((a) => a.groupePolitiqueRefUid));
-    rows.insertAdjacentHTML("beforeend", list.map(row).join(""));
-    rows.querySelectorAll(".amdt:not([data-bound])").forEach((b) => {
-      b.dataset.bound = "1";
-      const a = list.find((x) => x.uid === b.dataset.uid);
-      if (!a) return;
-      if (a.dossierRefUid) b.onclick = () => { location.hash = `#/texte/${a.dossierRefUid}?amdt=${a.uid}`; };
-      else { b.style.cursor = "default"; b.title = "Texte non rattaché à un dossier dans les données"; }
-    });
-    if (!rows.children.length) rows.innerHTML = `<p class="state">Aucun amendement.</p>`;
-    app.querySelector("#n-amdts").textContent = `${rows.querySelectorAll(".amdt").length} / ${amdts.total}`;
-  });
+  let current = 0; // n° du dernier chargement : un chargement plus ancien n'écrit plus dans la liste
+  const resetAmdts = async () => {
+    const me = ++current;
+    const sorts = checked("a-sort"), auteur = checked("a-auteur")[0];
+    const path = amdtsBase + (sorts.length ? `&sortAmendement=${sorts.map(encodeURIComponent).join(",")}` : "")
+      + (auteur ? `&typeAuteur=${encodeURIComponent(auteur)}` : "");
+    let page = 0, total = 0, pages = 0;
+    rows.innerHTML = `<p class="state">Chargement…</p>`;
+    // Nouveau bouton : l'ancien (et son observateur) ne doit plus charger l'ancienne recherche.
+    const old = app.querySelector("#more-amdts"), more = old.cloneNode(true);
+    old.replaceWith(more);
+    const run = autoLoad(more, async () => {
+      const r = await get(page === 0 ? path : `${path}&page=${page + 1}`);
+      await loadOrganes(r.data.map((a) => a.groupePolitiqueRefUid));
+      if (me !== current) return;
+      if (page === 0) rows.innerHTML = "";
+      page++; total = r.total; pages = r.pages;
+      rows.insertAdjacentHTML("beforeend", r.data.map(row).join(""));
+      r.data.forEach((a) => {
+        const b = rows.querySelector(`.amdt[data-uid="${a.uid}"]`);
+        if (a.dossierRefUid) b.onclick = () => { location.hash = `#/texte/${a.dossierRefUid}?amdt=${a.uid}`; };
+        else { b.style.cursor = "default"; b.title = "Texte non rattaché à un dossier dans les données"; }
+      });
+      if (!rows.children.length) rows.innerHTML = `<p class="state">Aucun amendement.</p>`;
+      app.querySelector("#n-amdts").textContent = `${rows.querySelectorAll(".amdt").length} / ${total}`;
+    }, () => tab !== "tout" && page < pages);
+    await run();
+  };
 
-  await Promise.all([tab !== "amendements" && loadTextes(), tab !== "textes" && loadAmdts()]);
-  // En vue « Tout », on montre un aperçu de chaque liste : « Voir tous… » passe sur l'onglet.
-  if (tab === "tout") app.querySelectorAll(".more").forEach((m) => m.remove());
+  // ---- Filtres : accordéons, changements, réinitialisation.
+  aside.addEventListener("click", (e) => {
+    const acc = e.target.closest(".acc");
+    if (!acc) return;
+    const open = acc.getAttribute("aria-expanded") === "true";
+    acc.setAttribute("aria-expanded", !open); acc.nextElementSibling.hidden = open;
+  });
+  aside.addEventListener("change", (e) => {
+    if (e.target.name.startsWith("t-")) applyTextes(); else resetAmdts();
+  });
+  app.querySelector("#reset").onclick = () => {
+    aside.querySelectorAll("input").forEach((i) => { i.checked = i.type === "radio" && i.value === ""; });
+    applyTextes(); if (tab !== "textes") resetAmdts();
+  };
+
+  if (tab !== "amendements") applyTextes();
+  if (tab !== "textes") await resetAmdts();
 }
 
-function card(d, nbAmdts) {
+function card(d) {
   const com = organes.get(d.commissionANRefUid);
-  return `<a class="card" href="#/texte/${d.uid}" data-com="${d.commissionANRefUid || ""}">
+  const grp = acteurGroups.get(d.acteurPrincipalRefUid);
+  return `<a class="card" href="#/texte/${d.uid}">
     <div class="card-body">
-      <div class="tags"><span class="badge type">${esc(d.typeInitiative || "Texte")}</span><span class="badge">${esc(d.statut || d.etat)}</span></div>
+      <div class="tags"><span class="badge type">${esc(d.typeInitiative || "Texte")}</span><span class="badge">${esc(d.statut || d.etat)}</span>
+        ${grp ? `<span class="badge" style="color:${groupColor(grp)}">● ${esc(groupAbbrev(grp))}</span>` : ""}</div>
       <span class="card-title">${esc(d.titre)}</span>
       <span class="meta">${com ? `<b>${esc(com.libelle)} (au fond)</b> - ` : ""}Déposé le ${date(d.dateDepot)}</span>
-      <span class="meta">${nbAmdts ? `${nbAmdts} amendements déposés sur le texte initial` : "Pas encore d’amendement sur le texte initial"}</span>
+      <span class="meta" data-doc="${d.documentDeposeRefUid}">…</span>
     </div>
     <img src="assets/fleche.svg" width="24" height="24" alt="">
   </a>`;
