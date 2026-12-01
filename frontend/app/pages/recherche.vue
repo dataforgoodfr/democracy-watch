@@ -8,6 +8,6 @@
 <template>
   <section>
     <h1 class="text-2xl font-bold text-highlighted">Recherche</h1>
-    <p class="mt-2 text-muted" data-testid="search-query">{{ q }}</p>
+    <p class="mt-2 text-muted-foreground" data-testid="search-query">{{ q }}</p>
   </section>
 </template>
