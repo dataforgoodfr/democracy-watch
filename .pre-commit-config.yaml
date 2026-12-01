@@ -32,7 +32,7 @@ repos:
     rev: v1.5.0
     hooks:
       - id: detect-secrets
-        exclude: ^projection/eval/.*_manifeste\.json$
+        exclude: ^projection/eval/manifest\.json$  # empreinte SHA-256 du corpus, pas un secret
 
   - repo: local
     hooks:
