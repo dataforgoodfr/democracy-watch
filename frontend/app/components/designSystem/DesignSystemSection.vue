@@ -7,7 +7,7 @@ defineSlots<{
 </script>
 
 <template>
-  <section class="w-full max-w-360">
+  <section class="w-full max-w-360 not-last:mb-6">
     <h5 class="mb-3 text-left">
       <slot name="title" />
     </h5>
