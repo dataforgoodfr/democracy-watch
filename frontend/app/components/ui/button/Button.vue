@@ -1,20 +1,20 @@
 <script setup lang="ts">
-import type { PrimitiveProps } from 'reka-ui'
-import type { HTMLAttributes } from 'vue'
-import type { ButtonVariants } from '@/components/ui/button'
-import { cn } from 'cn'
-import { Primitive } from 'reka-ui'
-import { buttonVariants } from '@/components/ui/button'
+  import type { PrimitiveProps } from 'reka-ui'
+  import type { HTMLAttributes } from 'vue'
+  import type { ButtonVariants } from '@/components/ui/button'
+  import { cn } from 'cn'
+  import { Primitive } from 'reka-ui'
+  import { buttonVariants } from '@/components/ui/button'
 
-interface Props extends PrimitiveProps {
-  variant?: ButtonVariants['variant']
-  size?: ButtonVariants['size']
-  class?: HTMLAttributes['class']
-}
+  interface Props extends PrimitiveProps {
+    variant?: ButtonVariants['variant']
+    size?: ButtonVariants['size']
+    class?: HTMLAttributes['class']
+  }
 
-const props = withDefaults(defineProps<Props>(), {
-  as: 'button',
-})
+  const props = withDefaults(defineProps<Props>(), {
+    as: 'button'
+  })
 </script>
 
 <template>

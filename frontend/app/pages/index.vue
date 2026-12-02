@@ -1,6 +1,8 @@
 <template>
   <section class="py-16 text-center">
-    <h1 class="text-3xl font-bold text-highlighted">Democracy Watch</h1>
-    <p class="mt-2 text-muted-foreground">Suivez les textes et les amendements.</p>
+    <h1 class="text-highlighted text-3xl font-bold">Democracy Watch</h1>
+    <p class="mt-2 text-muted-foreground">
+      Suivez les textes et les amendements.
+    </p>
   </section>
 </template>

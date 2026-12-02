@@ -2,10 +2,10 @@
   import {
     InputGroup,
     InputGroupAddon,
-    InputGroupInput,
+    InputGroupInput
   } from '@/components/ui/input-group'
   import { Search } from '@lucide/vue'
-import { Button } from '@/components/ui/button'
+  import { Button } from '@/components/ui/button'
 
   const routeQuery = useSearchQuery()
   const query = ref(routeQuery.value)
@@ -24,7 +24,7 @@ import { Button } from '@/components/ui/button'
     class="flex w-full min-w-0 items-center gap-3"
     @submit.prevent="submit"
   >
-    <InputGroup class="bg-dw-fond-surface dw-border-forte h-12 flex-1 min-w-0">
+    <InputGroup class="h-12 min-w-0 flex-1 bg-dw-fond-surface dw-border-forte">
       <InputGroupInput
         v-model="query"
         placeholder="Rechercher un texte de loi, un amendement, un article"
@@ -37,8 +37,6 @@ import { Button } from '@/components/ui/button'
       </InputGroupAddon>
     </InputGroup>
 
-    <Button type="submit" class="h-12 shrink-0 font-bold">
-      Rechercher
-    </Button>
+    <Button type="submit" class="h-12 shrink-0 font-bold"> Rechercher </Button>
   </form>
 </template>

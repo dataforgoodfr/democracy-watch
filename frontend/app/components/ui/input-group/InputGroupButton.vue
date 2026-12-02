@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import type { InputGroupButtonProps } from '@/components/ui/input-group'
-import { cn } from 'cn'
-import { Button } from '@/components/ui/button'
-import { inputGroupButtonVariants } from '@/components/ui/input-group'
+  import type { InputGroupButtonProps } from '@/components/ui/input-group'
+  import { cn } from 'cn'
+  import { Button } from '@/components/ui/button'
+  import { inputGroupButtonVariants } from '@/components/ui/input-group'
 
-const props = withDefaults(defineProps<InputGroupButtonProps>(), {
-  size: 'xs',
-  variant: 'ghost',
-})
+  const props = withDefaults(defineProps<InputGroupButtonProps>(), {
+    size: 'xs',
+    variant: 'ghost'
+  })
 </script>
 
 <template>
