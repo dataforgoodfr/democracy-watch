@@ -1,0 +1,43 @@
+# Calcule la référence de main à chaque merge qui touche l'évaluation, et la publie sur Hugging
+# Face avec le leaderboard (scripts/eval_all.py). Seuls les algorithmes dont le code a changé
+# sont relancés. Les PR s'y comparent.
+name: Evaluation of all algorithms
+
+on:
+  push:
+    branches: [main]
+    paths: ["projection/**", "scripts/eval_*.py", ".github/workflows/eval-all.yml"]
+  workflow_dispatch:
+
+# Deux merges rapprochés publient l'un après l'autre : le second relit la référence du premier.
+concurrency:
+  group: eval-all
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  results:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.14"
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Download the corpus
+        run: |
+          uv run python -m scripts.eval_corpus download --split dev
+          uv run python -m scripts.eval_corpus download --split test
+
+      - name: Compute and publish the results
+        env:
+          # Jeton Hugging Face qui peut écrire dans le jeu de données des résultats.
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: uv run python -m scripts.eval_all publish

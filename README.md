@@ -50,7 +50,10 @@ uv run python -m projection.eval.run identity    # seulement ceux nommés
 
 Un algorithme est une sous-classe de `Algorithm` dans `projection/algorithms/`,
 une métrique une sous-classe de `Metric` dans `projection/eval/metrics/` : un fichier chacun,
-importé dans le `__init__.py` du dossier.
+importé dans le `__init__.py` du dossier. Un algorithme de plusieurs fichiers a son propre dossier
+(`projection/algorithms/mon_algo/`), avec tout son code et ses données : seuls ce dossier et le
+code commun décident s'il doit être réévalué. Le code partagé entre algorithmes va dans
+`projection/algorithms/commun/`.
 
 Les articles continuent d'évoluer, donc avoir un corpus figé à partir de l'API Tricoteuses n'est
 pas possible. On publie donc le corpus entier sur Hugging Face
@@ -67,6 +70,21 @@ CI (`download --split test`).
 En CI, chaque PR qui touche `projection/` est évaluée sur `dev` à chaque push tant qu'elle est en
 brouillon, puis sur `dev` et `test` à chaque push une fois prête pour relecture. Les scores sont
 commentés sur la PR.
+
+À chaque merge sur `main` qui touche l'évaluation, la CI calcule la référence de `main` (les
+scores de chaque algorithme sur `dev` et `test`, et ses prédictions) et la publie sur Hugging Face
+([DataForGood/democracy-watch-projection-eval-results](https://huggingface.co/datasets/DataForGood/democracy-watch-projection-eval-results)),
+avec un leaderboard (`leaderboard/<corpus>.jsonl`). Seuls les algorithmes dont le code a changé
+sont relancés (`scripts/eval_all.py`).
+
+Pour apparaître dans le leaderboard avant le merge, un développeur publie les scores `dev` de son
+algorithme depuis son poste, comme soumission non officielle (avec la branche et le commit). Il
+faut pouvoir écrire dans le dataset des résultats (rôle `write` dans l'organisation Hugging Face).
+Les scores `test` ne sont publiés que par la CI.
+
+```bash
+uv run python -m projection.eval.run mon_algo --publish
+```
 
 ### Publier une nouvelle version du corpus
 
