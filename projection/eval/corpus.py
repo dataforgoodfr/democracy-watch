@@ -1,5 +1,8 @@
-"""Lot 3 : construit le corpus d'évaluation an_premiere_lecture depuis l'API Tricoteuses et le
-fige par un manifeste.
+"""Lot 3 : construit le corpus d'évaluation an_premiere_lecture depuis l'API Tricoteuses, et son
+manifeste (empreinte, comptes, étapes de chaque split).
+
+L'API change : reconstruire ne redonne pas le même corpus. La référence est donc la version
+publiée sur Hugging Face, que le manifeste désigne par son empreinte (voir scripts/eval_corpus.py).
 
 Une étape = (texte d'entrée, amendements déposés dessus, texte de sortie officiel), pour la première
 lecture à l'Assemblée : commission (texte déposé → texte de la commission) et séance (texte de la
@@ -26,9 +29,9 @@ from projection.datasources import tricoteuses
 
 HERE = Path(__file__).parent
 DATA = HERE / "donnees"
-NAME = "an_premiere_lecture"  # le périmètre : la première lecture à l'Assemblée
-CORPUS = DATA / f"{NAME}.jsonl"
-MANIFEST = HERE / f"{NAME}_manifeste.json"
+NAME = "an_premiere_lecture"  # le périmètre, noté dans le manifeste : la 1re lecture à l'Assemblée
+CORPUS = DATA / "corpus.jsonl"
+MANIFEST = HERE / "manifest.json"
 CACHE = DATA / "tricoteuses"
 LEGISLATURE = 17
 FIELDS = [f.name for f in dataclasses.fields(tricoteuses.Amendement) if f.name != "auteur"]
@@ -174,7 +177,7 @@ def main():
 def write(steps, excluded, corpus, manifest, source=None):
     """Écrit le corpus (une étape par ligne, triées) et son manifeste.
 
-    Le manifeste fige le corpus par son empreinte.
+    Le manifeste désigne le corpus par son empreinte.
     """
     steps.sort(key=lambda e: e["id"])
     body = "".join(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n" for e in steps)
@@ -202,7 +205,8 @@ def write(steps, excluded, corpus, manifest, source=None):
             },
             ensure_ascii=False,
             indent=1,
-        ),
+        )
+        + "\n",  # fin de ligne finale, exigée par pre-commit
         encoding="utf-8",
     )
     print(manifest.read_text(encoding="utf-8")[:400])

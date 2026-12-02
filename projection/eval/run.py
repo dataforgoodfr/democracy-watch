@@ -1,13 +1,12 @@
 """Lance l'évaluation : fait tourner les algorithmes sur le corpus et affiche leurs scores.
 
-Usage, depuis la racine du repo, une fois le corpus construit (projection/eval/corpus.py) :
+Usage, depuis la racine du repo, une fois le corpus téléchargé (scripts/eval_corpus.py) :
     uv run python -m projection.eval.run                  # tous les algorithmes
     uv run python -m projection.eval.run identity         # ceux nommés
     uv run python -m projection.eval.run --split test --json results.json
 
 La référence « identity » (recopier l'entrée) est toujours lancée : c'est le score à battre.
-Seules les étapes du manifeste sont évaluées (un corpus reconstruit plus tard en contient de
-nouvelles), sans les textes budgétaires (PLF, PLFSS), comme le prévoit la RFC.
+Les textes budgétaires (PLF, PLFSS) sont écartés, comme le prévoit la RFC.
 """
 
 import argparse
@@ -43,13 +42,13 @@ def select(names: list[str]) -> list[Algorithm]:
     return [available[name] for name in chosen]
 
 
-def load_steps(split: str) -> tuple[list[Step], int]:
-    """Les étapes du manifeste pour ce split, hors textes budgétaires, et le nombre d'étapes du
-    manifeste absentes du corpus construit."""
-    ids = set(json.loads(Path(corpus.MANIFEST).read_text(encoding="utf-8"))["ids"][split])
+def load_steps(split: str) -> list[Step]:
+    """Les étapes du corpus pour ce split, hors textes budgétaires."""
+    if not Path(corpus.CORPUS).exists():
+        raise SystemExit("No corpus: run `uv run python -m scripts.eval_corpus download`.")
     lines = Path(corpus.CORPUS).read_text(encoding="utf-8").splitlines()
-    steps = [step for step in map(json.loads, lines) if step["id"] in ids]
-    return [step for step in steps if not step["finances"]], len(ids) - len(steps)
+    steps = map(json.loads, lines)
+    return [step for step in steps if step["split"] == split and not step["finances"]]
 
 
 def evaluate(algorithm: Algorithm, steps: list[Step]) -> dict[str, SubsetSummary]:
@@ -86,10 +85,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--json", type=Path, help="also write every score to this file")
     args = parser.parse_args(argv)
     algorithms = select(args.algorithms)
-    steps, missing = load_steps(args.split)
-    print(f"Corpus {corpus.NAME}, split {args.split}: {len(steps)} steps, budget texts excluded")
-    if missing:
-        print(f"Warning: {missing} steps of the manifest are missing from the built corpus.")
+    steps = load_steps(args.split)
+    sha = json.loads(Path(corpus.MANIFEST).read_text(encoding="utf-8"))["sha256"]
+    print(f"Corpus {sha[:8]}, split {args.split}: {len(steps)} steps, budget texts excluded")
     results = {algorithm.name: evaluate(algorithm, steps) for algorithm in algorithms}
     print(table(results))
     if args.json:

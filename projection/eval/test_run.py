@@ -23,19 +23,18 @@ def step(id_, split, finances=False):
 
 @pytest.fixture
 def built(monkeypatch, tmp_path):
-    """Corpus : D1 (dev), D2 (dev, budgétaire), D3 (absent du manifeste), D4 (test)."""
-    steps = [step("D1", "dev"), step("D2", "dev", True), step("D3", "dev"), step("D4", "test")]
+    """Corpus : D1 (dev), D2 (dev, budgétaire), D3 (test)."""
+    steps = [step("D1", "dev"), step("D2", "dev", True), step("D3", "test")]
     (tmp_path / "corpus.jsonl").write_text("".join(json.dumps(s) + "\n" for s in steps))
-    ids = {"dev": ["D1", "D2", "D5"], "test": ["D4"]}  # D5 : dans le manifeste, pas construit
-    (tmp_path / "manifeste.json").write_text(json.dumps({"ids": ids}))
+    (tmp_path / "manifest.json").write_text(json.dumps({"sha256": "abcdef0123"}))
     monkeypatch.setattr(corpus, "CORPUS", tmp_path / "corpus.jsonl")
-    monkeypatch.setattr(corpus, "MANIFEST", tmp_path / "manifeste.json")
+    monkeypatch.setattr(corpus, "MANIFEST", tmp_path / "manifest.json")
     return tmp_path
 
 
 def test_load_steps(built):
-    steps, missing = run.load_steps("dev")
-    assert [s["id"] for s in steps] == ["D1"] and missing == 1
+    assert [s["id"] for s in run.load_steps("dev")] == ["D1"]
+    assert [s["id"] for s in run.load_steps("test")] == ["D3"]
 
 
 class Deleting(Algorithm):
@@ -57,7 +56,13 @@ def test_select():
 def test_main(built, capsys):
     run.main(["--json", str(built / "results.json")])
     out = capsys.readouterr().out
-    assert "1 steps" in out and "missing from the built corpus" in out
+    assert "Corpus abcdef01" in out and "1 steps" in out
     results = json.loads((built / "results.json").read_text())
     assert list(results) == ["identity"]
     assert results["identity"]["changed"]["scores"]["identical"]["identical"]["mean"] == 0.0
+
+
+def test_missing_corpus(built):
+    (built / "corpus.jsonl").unlink()
+    with pytest.raises(SystemExit, match="eval_corpus download"):
+        run.load_steps("dev")

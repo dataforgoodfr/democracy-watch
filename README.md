@@ -43,7 +43,7 @@ Messages sur stderr ; niveau réglable par `DW_LOG_LEVEL` (INFO par défaut).
 Compare les algorithmes de projection aux textes officiels du corpus.
 
 ```bash
-uv run python -m projection.eval.corpus          # construit le corpus (une fois, en cache)
+uv run python -m scripts.eval_corpus download   # télécharge le corpus (une fois)
 uv run python -m projection.eval.run             # lance tous les algorithmes
 uv run python -m projection.eval.run identity    # seulement ceux nommés
 ```
@@ -51,6 +51,33 @@ uv run python -m projection.eval.run identity    # seulement ceux nommés
 Un algorithme est une sous-classe de `Algorithm` dans `projection/algorithms/`,
 une métrique une sous-classe de `Metric` dans `projection/eval/metrics/` : un fichier chacun,
 importé dans le `__init__.py` du dossier.
+
+Les articles continuent d'évoluer, donc avoir un corpus figé à partir de l'API Tricoteuses n'est
+pas possible. On publie donc le corpus entier sur Hugging Face
+([DataForGood/democracy-watch-eval](https://huggingface.co/datasets/DataForGood/democracy-watch-eval)),
+une version par commit, étiquetée par l'empreinte SHA-256 de son manifeste. Ensuite c'est le
+manifeste déclaré dans le projet GitHub qui choisit la version du corpus utilisée pour les
+évaluations en CI.
+
+En CI, chaque PR qui touche `projection/` est évaluée sur `dev` à chaque push tant qu'elle est en
+brouillon, puis sur `dev` et `test` à chaque push une fois prête pour relecture. Les scores sont
+commentés sur la PR.
+
+### Publier une nouvelle version du corpus
+
+Les scores d'une version du corpus ne se comparent pas à ceux d'une autre.
+
+Le corpus est publié dans le dépôt Hugging Face `DataForGood/democracy-watch-eval` : il faut un
+compte qui peut y écrire, et `gh` connecté à GitHub. À lancer depuis `main`, sans modification
+locale :
+
+```bash
+uv run python -m scripts.eval_corpus update
+```
+
+La commande reconstruit le corpus, le publie, puis ouvre une PR avec le nouveau manifeste. La
+nouvelle version n'est utilisée qu'une fois cette PR mergée ; les PR ouvertes passent dessus à
+leur push suivant.
 
 ## Vérifications
 
