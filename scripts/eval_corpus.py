@@ -1,12 +1,15 @@
 """Le corpus sur Hugging Face : télécharger la version du manifeste, ou en publier une nouvelle.
 
-    uv run python -m scripts.eval_corpus download   # la version que pointe le manifeste
+    uv run python -m scripts.eval_corpus download   # dev, dans la version que pointe le manifeste
+    uv run python -m scripts.eval_corpus download --split test   # test (la CI seulement)
     uv run python -m scripts.eval_corpus update     # reconstruit, publie, ouvre la PR du manifeste
 
 Le corpus n'est pas dans git, et le reconstruire depuis l'API Tricoteuses ne redonne pas le même :
-il est donc publié en entier. Une version = un commit du jeu de données, étiqueté par l'empreinte
-SHA-256 de son manifeste. Le manifeste, lui, est dans git et choisit la version : `update` ouvre
-une PR avec le nouveau manifeste, et la CI évalue sur la nouvelle version une fois mergée.
+il est donc publié en entier : un dossier par corpus (son nom dans le manifeste), un fichier par
+split. Une version = un commit du jeu de données, étiqueté par le nom du corpus, sa date et le
+début de sa version (une empreinte des deux fichiers). Le manifeste, lui, est dans git et choisit
+la version : `update` ouvre une PR avec le nouveau manifeste, et la CI évalue sur la nouvelle
+version une fois mergée.
 """
 
 import argparse
@@ -21,58 +24,66 @@ from huggingface_hub.errors import RevisionNotFoundError
 
 from projection.eval import corpus
 
-REPO = "DataForGood/democracy-watch-eval"
-# Noms sur Hugging Face, indépendants du périmètre du corpus.
-CORPUS_FILE, MANIFEST_FILE = "corpus.jsonl", "manifest.json"
+REPO = "DataForGood/democracy-watch-projection-eval-corpus"
+MANIFEST_FILE = "manifest.json"
 
 
-def tag(sha: str) -> str:
-    """Étiquette d'une version. Le préfixe évite qu'Hugging Face prenne l'empreinte pour un
-    identifiant de commit, qu'il refuse alors comme mal formé."""
-    return f"sha256-{sha}"
+def tag(built: dict) -> str:
+    """Étiquette lisible d'une version : « an_premiere_lecture-2026-12-01-4ded04fc ».
+
+    Le début de la version la rend unique même pour deux constructions le même jour.
+    """
+    return f"{built['nom']}-{built['date']}-{built['version'][:8]}"
 
 
-def manifest_sha() -> str:
-    return json.loads(Path(corpus.MANIFEST).read_text(encoding="utf-8"))["sha256"]
+def manifest() -> dict:
+    return json.loads(Path(corpus.MANIFEST).read_text(encoding="utf-8"))
 
 
 def file_sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def download() -> None:
-    """Télécharge la version du manifeste et vérifie son empreinte."""
-    sha = manifest_sha()
+def download(split: str = "dev") -> None:
+    """Télécharge un split de la version du manifeste et vérifie son empreinte."""
+    built = manifest()
+    version, sha = built["version"], built["sha256"][split]
+    target = Path(corpus.CORPORA[split])
+    remote = f"{built['nom']}/{target.name}"
     try:
-        path = Path(hf_hub_download(REPO, CORPUS_FILE, repo_type="dataset", revision=tag(sha)))
+        path = Path(hf_hub_download(REPO, remote, repo_type="dataset", revision=tag(built)))
     except RevisionNotFoundError:
-        raise SystemExit(f"Corpus {sha[:8]} is not published on Hugging Face ({REPO}).") from None
+        raise SystemExit(
+            f"Corpus {tag(built)} is not published on Hugging Face ({REPO})."
+        ) from None
     if file_sha(path) != sha:
-        raise SystemExit(f"The downloaded corpus does not match the manifest ({sha}).")
-    Path(corpus.CORPUS).parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(path, corpus.CORPUS)
-    print(f"Corpus {sha} downloaded to {corpus.CORPUS}")
+        raise SystemExit(f"The downloaded {split} corpus does not match the manifest ({sha}).")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(path, target)
+    print(f"Corpus {version[:8]}, split {split}, downloaded to {target}")
 
 
 def publish() -> None:
-    """Publie le corpus construit et son manifeste, en un commit étiqueté."""
-    sha = manifest_sha()
-    if file_sha(Path(corpus.CORPUS)) != sha:
+    """Publie les fichiers construits et leur manifeste, en un commit étiqueté."""
+    built = manifest()
+    version, shas = built["version"], built["sha256"]
+    if any(file_sha(Path(corpus.CORPORA[split])) != sha for split, sha in shas.items()):
         raise SystemExit("The built corpus does not match the manifest: rebuild it first.")
     api = HfApi()
     # Le jeu de données se crée à la main, une fois : la commande ne crée rien d'autre qu'un commit.
     if not api.repo_exists(REPO, repo_type="dataset"):
         raise SystemExit(f"{REPO} does not exist on Hugging Face: create it first.")
     # La fiche (README.md) se modifie sur Hugging Face directement : un commit la laisse en place.
-    files = {CORPUS_FILE: corpus.CORPUS, MANIFEST_FILE: corpus.MANIFEST}
+    files = {Path(path).name: path for path in corpus.CORPORA.values()}
+    files[MANIFEST_FILE] = corpus.MANIFEST
     commit = api.create_commit(
         REPO,
-        [CommitOperationAdd(name, str(path)) for name, path in files.items()],
-        commit_message=f"corpus {sha}",
+        [CommitOperationAdd(f"{built['nom']}/{name}", str(path)) for name, path in files.items()],
+        commit_message=f"corpus {tag(built)} (version {version})",
         repo_type="dataset",
     )
-    api.create_tag(REPO, tag=tag(sha), revision=commit.oid, repo_type="dataset")
-    print(f"Corpus {sha} published on Hugging Face.")
+    api.create_tag(REPO, tag=tag(built), revision=commit.oid, repo_type="dataset")
+    print(f"Corpus {tag(built)} published on Hugging Face.")
 
 
 def run(*command: str) -> str:
@@ -102,8 +113,8 @@ def check_prerequisites() -> None:
 
 def open_pr() -> None:
     """Committe le nouveau manifeste sur sa branche, la pousse et ouvre la PR."""
-    manifest = json.loads(Path(corpus.MANIFEST).read_text(encoding="utf-8"))
-    short = manifest["sha256"][:8]
+    built = manifest()
+    short = built["version"][:8]
     branch = f"epic-3/corpus-{short}"
     run("git", "switch", "-c", branch)
     run(
@@ -115,9 +126,9 @@ def open_pr() -> None:
         str(corpus.MANIFEST),
     )
     run("git", "push", "-u", "origin", branch)
-    counts = "\n".join(f"- {k}: {v}" for k, v in manifest["par_etape_et_split"].items())
+    counts = "\n".join(f"- {k}: {v}" for k, v in built["par_etape_et_split"].items())
     body = (
-        f"New evaluation corpus `{manifest['sha256']}`, built on {manifest['date']} and published "
+        f"New evaluation corpus `{built['version']}`, built on {built['date']} and published "
         f"on Hugging Face ({REPO}). Scores are not comparable with the previous version.\n\n"
         f"Steps per stage and split:\n{counts}"
     )
@@ -137,7 +148,12 @@ def update() -> None:
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="The evaluation corpus on Hugging Face.")
     parser.add_argument("command", choices=["download", "update", "publish"])
-    {"download": download, "update": update, "publish": publish}[parser.parse_args(argv).command]()
+    parser.add_argument("--split", choices=corpus.SPLITS, default="dev", help="for download")
+    args = parser.parse_args(argv)
+    if args.command == "download":
+        download(args.split)
+    else:
+        {"update": update, "publish": publish}[args.command]()
 
 
 if __name__ == "__main__":

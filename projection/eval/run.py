@@ -44,11 +44,14 @@ def select(names: list[str]) -> list[Algorithm]:
 
 def load_steps(split: str) -> list[Step]:
     """Les étapes du corpus pour ce split, hors textes budgétaires."""
-    if not Path(corpus.CORPUS).exists():
-        raise SystemExit("No corpus: run `uv run python -m scripts.eval_corpus download`.")
-    lines = Path(corpus.CORPUS).read_text(encoding="utf-8").splitlines()
-    steps = map(json.loads, lines)
-    return [step for step in steps if step["split"] == split and not step["finances"]]
+    path = Path(corpus.CORPORA[split])
+    if not path.exists():
+        raise SystemExit(
+            f"No {split} corpus: run "
+            f"`uv run python -m scripts.eval_corpus download --split {split}`."
+        )
+    steps = map(json.loads, path.read_text(encoding="utf-8").splitlines())
+    return [step for step in steps if not step["finances"]]
 
 
 def evaluate(algorithm: Algorithm, steps: list[Step]) -> dict[str, SubsetSummary]:
@@ -81,13 +84,13 @@ def table(results: dict[str, dict[str, SubsetSummary]]) -> str:
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Evaluate algorithms on the corpus.")
     parser.add_argument("algorithms", nargs="*", help="algorithm names, all by default")
-    parser.add_argument("--split", choices=["dev", "test"], default="dev")
+    parser.add_argument("--split", choices=corpus.SPLITS, default="dev")
     parser.add_argument("--json", type=Path, help="also write every score to this file")
     args = parser.parse_args(argv)
     algorithms = select(args.algorithms)
     steps = load_steps(args.split)
-    sha = json.loads(Path(corpus.MANIFEST).read_text(encoding="utf-8"))["sha256"]
-    print(f"Corpus {sha[:8]}, split {args.split}: {len(steps)} steps, budget texts excluded")
+    version = json.loads(Path(corpus.MANIFEST).read_text(encoding="utf-8"))["version"]
+    print(f"Corpus {version[:8]}, split {args.split}: {len(steps)} steps, budget texts excluded")
     results = {algorithm.name: evaluate(algorithm, steps) for algorithm in algorithms}
     print(table(results))
     if args.json:
