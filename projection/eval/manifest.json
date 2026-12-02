@@ -2,7 +2,11 @@
  "nom": "an_premiere_lecture",
  "source": "https://parlement.tricoteuses.fr",
  "date": "2026-12-01",
- "sha256": "69ceb9498688fe8c5f75b52e7ee2e6984e50b8b45c48a0b2e49a7b3633eae6a9",
+ "version": "4ded04fca1cde43c52f81b841f8a049d18383a0f8c0c2a916506de2ed54f0d94",
+ "sha256": {
+  "dev": "e09ab90c0e63b74475dc7b596f35db9a19e4dcdd1f54880335850ed2e61561e9",
+  "test": "3a59b9ae83fdf0d11e3ccec8b1280bb694e8a2f99b85f63e744e7ca20e2ee81c"
+ },
  "etapes": 330,
  "par_etape_et_split": {
   "commission/dev": 158,

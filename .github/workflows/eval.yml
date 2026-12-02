@@ -63,7 +63,7 @@ jobs:
 
       - name: Download the corpus
         # La version que pointe le manifeste, vérifiée par son empreinte (scripts/eval_corpus.py)
-        run: uv run python -m scripts.eval_corpus download
+        run: uv run python -m scripts.eval_corpus download --split "$SPLIT"
 
       - name: Evaluate
         run: |

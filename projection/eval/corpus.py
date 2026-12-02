@@ -11,7 +11,8 @@ commission → texte adopté). Actes, textes découpés et amendements viennent 
 gardées dans donnees/tricoteuses/ : relancer ne retélécharge rien.
 
 Le découpage développement/test se fait par dossier, par hachage : stable, et les deux étapes d'un
-dossier restent ensemble. Le test ne sert qu'à la comparaison finale.
+dossier restent ensemble. Chaque split a son fichier (dev.jsonl, test.jsonl) et son empreinte : en
+local, on ne télécharge que dev ; test ne sert qu'à la comparaison finale, en CI.
 
 
 Usage : uv run python -m projection.eval.corpus
@@ -30,7 +31,8 @@ from projection.datasources import tricoteuses
 HERE = Path(__file__).parent
 DATA = HERE / "donnees"
 NAME = "an_premiere_lecture"  # le périmètre, noté dans le manifeste : la 1re lecture à l'Assemblée
-CORPUS = DATA / "corpus.jsonl"
+SPLITS = ("dev", "test")  # les étapes « exclu » ne sont écrites dans aucun fichier
+CORPORA = {split: DATA / f"{split}.jsonl" for split in SPLITS}
 MANIFEST = HERE / "manifest.json"
 CACHE = DATA / "tricoteuses"
 LEGISLATURE = 17
@@ -171,17 +173,25 @@ def build():
 
 def main():
     steps, excluded = build()
-    write(steps, excluded, CORPUS, MANIFEST, source=tricoteuses.URL)
+    write(steps, excluded, CORPORA, MANIFEST, source=tricoteuses.URL)
 
 
-def write(steps, excluded, corpus, manifest, source=None):
-    """Écrit le corpus (une étape par ligne, triées) et son manifeste.
+def write(steps, excluded, corpora, manifest, source=None):
+    """Écrit un fichier par split (une étape par ligne, triées) et le manifeste.
 
-    Le manifeste désigne le corpus par son empreinte.
+    Le manifeste désigne chaque fichier par son empreinte, et la version du corpus par une
+    empreinte des deux.
     """
     steps.sort(key=lambda e: e["id"])
-    body = "".join(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n" for e in steps)
-    corpus.write_text(body, encoding="utf-8")
+    shas = {}
+    for split, path in corpora.items():
+        body = "".join(
+            json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n"
+            for e in steps
+            if e["split"] == split
+        )
+        path.write_text(body, encoding="utf-8")
+        shas[split] = hashlib.sha256(body.encode("utf-8")).hexdigest()
     counted = Counter((e["etape"], e["split"]) for e in steps)
     manifest.write_text(
         json.dumps(
@@ -189,7 +199,8 @@ def write(steps, excluded, corpus, manifest, source=None):
                 "nom": NAME,
                 **({"source": source} if source else {}),
                 "date": date.today().isoformat(),
-                "sha256": hashlib.sha256(body.encode("utf-8")).hexdigest(),
+                "version": hashlib.sha256(":".join(shas.values()).encode()).hexdigest(),
+                "sha256": shas,
                 "etapes": len(steps),
                 "par_etape_et_split": {f"{k[0]}/{k[1]}": v for k, v in sorted(counted.items())},
                 "amendements_adoptes": sum(

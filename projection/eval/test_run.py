@@ -23,11 +23,13 @@ def step(id_, split, finances=False):
 
 @pytest.fixture
 def built(monkeypatch, tmp_path):
-    """Corpus : D1 (dev), D2 (dev, budgétaire), D3 (test)."""
+    """Corpus : D1 (dev), D2 (dev, budgétaire), D3 (test), un fichier par split."""
+    corpora = {split: tmp_path / f"{split}.jsonl" for split in corpus.SPLITS}
     steps = [step("D1", "dev"), step("D2", "dev", True), step("D3", "test")]
-    (tmp_path / "corpus.jsonl").write_text("".join(json.dumps(s) + "\n" for s in steps))
-    (tmp_path / "manifest.json").write_text(json.dumps({"sha256": "abcdef0123"}))
-    monkeypatch.setattr(corpus, "CORPUS", tmp_path / "corpus.jsonl")
+    for split, path in corpora.items():
+        path.write_text("".join(json.dumps(s) + "\n" for s in steps if s["split"] == split))
+    (tmp_path / "manifest.json").write_text(json.dumps({"version": "abcdef0123"}))
+    monkeypatch.setattr(corpus, "CORPORA", corpora)
     monkeypatch.setattr(corpus, "MANIFEST", tmp_path / "manifest.json")
     return tmp_path
 
@@ -63,6 +65,6 @@ def test_main(built, capsys):
 
 
 def test_missing_corpus(built):
-    (built / "corpus.jsonl").unlink()
-    with pytest.raises(SystemExit, match="eval_corpus download"):
-        run.load_steps("dev")
+    (built / "test.jsonl").unlink()
+    with pytest.raises(SystemExit, match="download --split test"):
+        run.load_steps("test")
