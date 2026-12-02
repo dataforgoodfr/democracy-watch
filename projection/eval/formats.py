@@ -13,7 +13,9 @@ from typing import NotRequired, TypedDict
 class CorpusArticle(TypedDict):
     """Un article au format du corpus, officiel ou prédit."""
 
-    numero: str  # « PREMIER », « 5 BIS »
+    # « PREMIER », « 5 BIS ». None dans une prédiction : article créé, dont le numéro n'est fixé
+    # qu'à l'adoption ; il est alors apparié par son contenu (voir scoring.score_step).
+    numero: str | None
     lignes: list[str]  # un alinéa par élément
     supprime: NotRequired[bool]
 
