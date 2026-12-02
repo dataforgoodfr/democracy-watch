@@ -9,6 +9,8 @@
 -- Sources :
 --   - `assemblee.amendements` : JSON de l'AN (colonne `data`)
 --   - `assemblee.documents`   : rattachement du texte amendé à son dossier
+-- Prérequis : la table `denouement_libelles` (statuts), créée par
+--   `pipeline/sql/model/legal/denouement_libelles.sql` dans la même base.
 -- Choix (version simple, à reprendre lors du passage au modèle interne) :
 --   - tout est identifié par les uid de l'AN (`PA...`, `PO...`), pas par des id entiers ;
 --   - l'article visé n'est pas résolu : on garde le libellé brut (`article_vise`) et
@@ -80,8 +82,12 @@ SELECT
     json_extract_string(data, '$.amendementParentRef') AS parent_uid,
     TRY_CAST(LEFT(json_extract_string(data, '$.cycleDeVie.dateDepot'), 10) AS DATE) AS date_depot,
     TRY_CAST(json_extract_string(data, '$.cycleDeVie.dateSort') AS TIMESTAMPTZ) AS date_sort,
-    json_extract_string(data, '$.cycleDeVie.etatDesTraitements.etat.libelle') AS etat,
-    json_extract_string(data, '$.cycleDeVie.etatDesTraitements.sousEtat.libelle') AS sous_etat,
+    -- Libellé de statut : le sous-état, ou l'état si le sous-état est absent ou vaut 'R'
+    -- (code sans signification). Voir `denouement_libelles`.
+    COALESCE(
+        nullif(json_extract_string(data, '$.cycleDeVie.etatDesTraitements.sousEtat.libelle'), 'R'),
+        json_extract_string(data, '$.cycleDeVie.etatDesTraitements.etat.libelle')
+    ) AS libelle_statut,
     json_extract_string(data, '$.pointeurFragmentTexte.division.articleDesignationCourte') AS article_vise,
     TRY_CAST(json_extract_string(data, '$.pointeurFragmentTexte.alinea.numero') AS SMALLINT) AS alinea_numero,
     json_extract_string(data, '$.signataires.auteur.typeAuteur') AS type_auteur,
@@ -96,60 +102,7 @@ WHERE legislature = 17;
 
 
 -- -----------------------------------------------------------------------------
--- 3. CORRESPONDANCE DES STATUTS
--- -----------------------------------------------------------------------------
--- (état, sous-état) de l'AN -> (statut, dénouement, motif) du modèle interne
--- (types `statut_amendement`, `categorie_denouement`, `motif_denouement`).
--- Un sous-état NULL dans cette table vaut pour tous les sous-états de l'état.
--- Une combinaison absente donne un statut NULL, que les contrôles refusent :
--- un nouveau libellé de l'AN doit être ajouté ici.
--- L'état prime sur `cycleDeVie.sort` : 3 amendements « A discuter » ont un sort
--- (Adopté, Rejeté) dans l'extrait du 2026-11-20, ils restent `a_discuter`.
-
-CREATE OR REPLACE TEMP TABLE correspondance_statuts (etat, sous_etat, statut, denouement, motif_denouement) AS
-VALUES
-    ('A discuter',     NULL,                             'a_discuter',    NULL,          NULL),
-    ('En traitement',  NULL,                             'en_traitement', NULL,          NULL),
-    ('Discuté',        'Adopté',                         'traite',        'adopte',      NULL),
-    ('Discuté',        'Rejeté',                         'traite',        'rejete',      NULL),
-    ('Discuté',        'Tombé',                          'traite',        'tombe',       NULL),
-    ('Discuté',        'Non soutenu',                    'traite',        'non_soutenu', NULL),
-    ('Discuté',        'Retiré',                         'traite',        'retire',      NULL),
-    ('Retiré',         'Retiré avant publication',       'traite',        'retire',      'retire_avant_publication'),
-    ('Retiré',         'Retiré après publication',       'traite',        'retire',      'retire_apres_publication'),
-    ('Retiré',         'R',                              'traite',        'retire',      NULL),
-    ('Irrecevable 40', 'Charge',                         'traite',        'irrecevable', 'irrecevable_40_charge'),
-    ('Irrecevable 40', 'Gage',                           'traite',        'irrecevable', 'irrecevable_gage'),
-    ('Irrecevable 40', 'Crédits',                        'traite',        'irrecevable', 'irrecevable_credits'),
-    ('Irrecevable 40', 'Cavalier social',                'traite',        'irrecevable', 'cavalier_social'),
-    ('Irrecevable 40', 'Cavalier budgétaire',            'traite',        'irrecevable', 'cavalier_budgetaire'),
-    ('Irrecevable 40', 'Irr en première partie',         'traite',        'irrecevable', 'irrecevable_premiere_partie'),
-    ('Irrecevable 40', 'Irr en seconde partie',          'traite',        'irrecevable', 'irrecevable_seconde_partie'),
-    ('Irrecevable 40', 'Autres irr LOLF',                'traite',        'irrecevable', 'irrecevable_lolf_autre'),
-    ('Irrecevable 40', 'Autres irr LOLFSS',              'traite',        'irrecevable', 'irrecevable_lolfss_autre'),
-    ('Irrecevable',    'Cavalier (45)',                  'traite',        'irrecevable', 'cavalier_45'),
-    ('Irrecevable',    'Entonnoir (45)',                 'traite',        'irrecevable', 'entonnoir_45'),
-    ('Irrecevable',    'Sous-amendement (98)',           'traite',        'irrecevable', 'irrecevable_98'),
-    ('Irrecevable',    'Autre irrecevabilité',           'traite',        'irrecevable', 'irrecevable_autre'),
-    ('Irrecevable',    'Autre irrecevabilité 40',        'traite',        'irrecevable', 'irrecevable_40_autre'),
-    ('Irrecevable',    'Satisfait ou inopérant (42)',    'traite',        'irrecevable', 'satisfait_inoperant_42'),
-    ('Irrecevable',    'Domaine de la loi (41)',         'traite',        'irrecevable', 'domaine_loi_41'),
-    ('Irrecevable',    'Disposition réglementaire (37)', 'traite',        'irrecevable', 'reglementaire_37'),
-    ('Irrecevable',    'Champ de l''habilitation (38)',  'traite',        'irrecevable', 'habilitation_38'),
-    ('Irrecevable',    'Injonction (20)',                'traite',        'irrecevable', 'injonction_20'),
-    ('Irrecevable',    'Ordre du jour (48)',             'traite',        'irrecevable', 'ordre_du_jour_48'),
-    ('Irrecevable',    'Ratification traité (53)',       'traite',        'irrecevable', 'ratification_53'),
-    ('Irrecevable',    'Domaine loi organique (127)',    'traite',        'irrecevable', 'loi_organique_127'),
-    ('Irrecevable',    'Hors champ',                     'traite',        'irrecevable', 'hors_champ'),
-    ('Irrecevable',    'Hors-délais',                    'traite',        'irrecevable', 'hors_delais'),
-    ('Irrecevable',    'R',                              'traite',        'irrecevable', NULL),
-    -- Doublon et effacé sont dans la catégorie `autre` du modèle.
-    ('Irrecevable',    'Doublon',                        'traite',        'autre',       'doublon'),
-    ('effacé',         NULL,                             'traite',        'autre',       'efface');
-
-
--- -----------------------------------------------------------------------------
--- 4. TABLES
+-- 3. TABLES
 -- -----------------------------------------------------------------------------
 
 CREATE OR REPLACE TABLE amendements AS
@@ -176,13 +129,10 @@ SELECT
 FROM source_amendements a
 LEFT JOIN assemblee.documents doc
     ON doc.uid = a.texte_uid
--- Correspondance exacte sur le sous-état, sinon ligne générique de l'état (sous_etat NULL).
-LEFT JOIN correspondance_statuts c
-    ON c.etat = a.etat
-   AND (c.sous_etat = a.sous_etat
-        OR (c.sous_etat IS NULL
-            AND NOT EXISTS (SELECT 1 FROM correspondance_statuts c2
-                            WHERE c2.etat = a.etat AND c2.sous_etat = a.sous_etat)))
+-- Un libellé absent de denouement_libelles laisse statut NULL : les contrôles le refusent.
+LEFT JOIN denouement_libelles c
+    ON c.chambre = 'assemblee'
+   AND c.libelle_source = a.libelle_statut
 ORDER BY a.uid;
 
 CREATE OR REPLACE TABLE amendement_contenus AS
@@ -222,7 +172,7 @@ ORDER BY amendement_uid, rang;
 
 
 -- -----------------------------------------------------------------------------
--- 5. MÉTADONNÉES DUCKDB (`COMMENT ON TABLE` / `COMMENT ON COLUMN`)
+-- 4. MÉTADONNÉES DUCKDB (`COMMENT ON TABLE` / `COMMENT ON COLUMN`)
 -- -----------------------------------------------------------------------------
 -- Seules les colonnes transformées sont commentées ; les autres sont des
 -- extractions JSON directes (chemin visible dans `source_amendements`).
@@ -246,13 +196,13 @@ COMMENT ON COLUMN amendements.groupe_uid IS
     'Source : $.signataires.auteur.groupePolitiqueRef. Signification : groupe politique de l''auteur au moment du dépôt (instantané AN, pas le groupe actuel). Transformation : aucune.';
 
 COMMENT ON COLUMN amendements.statut IS
-    'Source : $.cycleDeVie.etatDesTraitements (etat, sousEtat). Signification : en_recevabilite | a_discuter | en_traitement | traite. Transformation : table correspondance_statuts.';
+    'Source : $.cycleDeVie.etatDesTraitements (sousEtat, sinon etat). Signification : en_recevabilite | a_discuter | en_traitement | traite. Transformation : table denouement_libelles.';
 
 COMMENT ON COLUMN amendements.denouement IS
-    'Source : idem statut. Signification : adopte | rejete | retire | tombe | non_soutenu | irrecevable | autre ; NULL tant que statut <> ''traite''. Transformation : table correspondance_statuts.';
+    'Source : idem statut. Signification : adopte | rejete | retire | tombe | non_soutenu | irrecevable | autre ; NULL tant que statut <> ''traite''. Transformation : table denouement_libelles.';
 
 COMMENT ON COLUMN amendements.motif_denouement IS
-    'Source : idem statut. Signification : détail du dénouement (valeurs du type motif_denouement, ex. ''cavalier_45''), NULL sans détail. Transformation : table correspondance_statuts.';
+    'Source : idem statut. Signification : détail du dénouement (valeurs du type motif_denouement, ex. ''cavalier_45''), NULL sans détail. Transformation : table denouement_libelles.';
 
 COMMENT ON COLUMN amendements.date_denouement IS
     'Source : $.cycleDeVie.dateSort. Signification : date du dénouement. Transformation : TIMESTAMPTZ, NULL si statut <> ''traite''.';

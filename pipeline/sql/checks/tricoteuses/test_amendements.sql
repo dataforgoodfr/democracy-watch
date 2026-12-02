@@ -23,8 +23,8 @@ FROM (
 ) t
 WHERE cnt != dist_cnt OR cnt != expected_cnt OR cnt != contenus_cnt OR cnt = 0;
 
--- 2. Correspondance des statuts complète : un (état, sous-état) inconnu laisse statut NULL.
-SELECT error('FAIL [amendements.statut_inconnu]: (état, sous-état) absent de correspondance_statuts pour '
+-- 2. Correspondance des statuts complète : un libellé absent de denouement_libelles laisse statut NULL.
+SELECT error('FAIL [amendements.statut_inconnu]: libellé absent de denouement_libelles pour '
              || a.uid || ' : '
              || COALESCE(json_extract_string(s.data, '$.cycleDeVie.etatDesTraitements.etat.libelle'), 'NULL') || ' / '
              || COALESCE(json_extract_string(s.data, '$.cycleDeVie.etatDesTraitements.sousEtat.libelle'), 'NULL'))
