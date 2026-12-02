@@ -12,10 +12,9 @@ npm run dev
 
 Configuration des variables d'environnement dans `.env` :
 
-| Variable              | Défaut                  | Rôle                                                        |
-| --------------------- | ----------------------- | ----------------------------------------------------------- |
-| `NUXT_PUBLIC_API_URL` | `http://localhost:8000` | URL de l'API vue par le navigateur                          |
-| `NUXT_API_URL`        | `NUXT_PUBLIC_API_URL`   | URL de l'API vue par le serveur Nuxt (rendu SSR, conteneur) |
+| Variable              | Défaut                  | Rôle                               |
+| --------------------- | ----------------------- | ---------------------------------- |
+| `NUXT_PUBLIC_API_URL` | `http://localhost:8000` | URL de l'API vue par le navigateur |
 
 ## Commandes
 
@@ -51,8 +50,6 @@ docker build -t democracy-watch-frontend .
 ```bash
 docker run --rm -p 3000:3000 \
   -e NUXT_PUBLIC_API_URL=http://localhost:8000 \
-  -e NUXT_API_URL=http://host.docker.internal:8000 \
-  --add-host host.docker.internal:host-gateway \
   democracy-watch-frontend
 ```
 

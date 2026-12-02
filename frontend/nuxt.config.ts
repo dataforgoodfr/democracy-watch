@@ -1,5 +1,6 @@
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
+  ssr: false,
   devtools: { enabled: true },
   modules: ['@nuxt/ui', '@nuxt/icon', '@nuxt/fonts', '@pinia/nuxt'],
   css: ['~/assets/css/main.css'],
@@ -32,7 +33,6 @@ export default defineNuxtConfig({
     }
   },
   runtimeConfig: {
-    api: { url: '' },
     public: {
       api: { url: 'http://localhost:8000' }
     }
