@@ -2,7 +2,7 @@
 
 from projection.eval.formats import CorpusArticle, Step
 from projection.eval.metrics import Identical, Metric, Words, all_metrics, score_step, summarize
-from projection.eval.metrics.text import normalize, tokens
+from projection.eval.metrics.text import normalize, number_key, tokens
 
 ENTREE = "Les organismes contrôlent la fraude chaque année."
 CIBLE = "Les organismes contrôlent la fraude tous les deux ans."
@@ -68,7 +68,7 @@ def test_identity_prediction():
     """Recopier l'entrée : parfait sur les articles inchangés, raté sur ceux que la cible change."""
     rows = score_step(STEP, STEP["entree"]["articles"])
     assert [(r.numero, r.changed) for r in rows] == [
-        ("PREMIER", True),
+        ("1", True),
         ("2", False),
         ("3", True),
         ("3 BIS", True),
@@ -86,6 +86,66 @@ def test_perfect_prediction():
     assert scores["identical"]["identical"]["mean"] == 1.0
     assert scores["presence"]["presence"]["mean"] == 1.0
     assert scores["words"]["f1"]["mean"] == 1.0
+
+
+def test_new_article_paired_by_content():
+    """Un article créé sans numéro est apparié par contenu au 3 BIS officiel : une seule ligne."""
+    prediction = [*STEP["sortie"]["articles"][:3], article(None, "Nouveau.")]
+    rows = score_step(STEP, prediction, [Identical()])
+    assert [(r.numero, r.scores["identical"]["identical"]) for r in rows][-1] == ("3 BIS", 1.0)
+    assert len(rows) == 4
+
+
+def test_new_article_unpaired():
+    """Trop différent de tout article officiel créé : inventé, et le 3 BIS officiel manque."""
+    prediction = [*STEP["sortie"]["articles"][:3], article(None, "Tout autre chose ici.")]
+    rows = {r.numero: r for r in score_step(STEP, prediction)}
+    assert rows["3 BIS"].scores["presence"]["presence"] == 0.0
+    assert rows["NOUVEAU"].scores["presence"]["presence"] == 0.0
+
+
+def test_new_articles_not_swapped():
+    """Deux articles créés après le même article : chacun retrouve le sien, quel que soit l'ordre
+    (un numéro deviné les aurait échangés)."""
+    ce12, ce45 = "Le rapport annuel est publié en ligne.", "Une commission de suivi est créée."
+    step: Step = {
+        **STEP,
+        "entree": {"ref": "B1", "articles": [article("5", "Texte.")]},
+        "sortie": {
+            "ref": "BTC1",
+            "articles": [article("5", "Texte."), article("5 BIS", ce45), article("5 TER", ce12)],
+        },
+    }
+    prediction = [article("5", "Texte."), article(None, ce12), article(None, ce45)]
+    rows = score_step(step, prediction, [Identical()])
+    assert [(r.numero, r.scores["identical"]["identical"]) for r in rows] == [
+        ("5", 1.0),
+        ("5 BIS", 1.0),
+        ("5 TER", 1.0),
+    ]
+
+
+def test_number_key():
+    cases = {"PREMIER": "1", "1ER BIS": "1 BIS", "UNIQUE": "1", "1": "1", "5  bis": "5 BIS"}
+    assert {numero: number_key(numero) for numero in cases} == cases
+    assert number_key("10") == "10" and number_key("11 BIS A") == "11 BIS A"
+
+
+def test_unique_becomes_premier():
+    """Un texte à article unique en gagne un second : « UNIQUE » est apparié à « PREMIER »."""
+    step: Step = {
+        **STEP,
+        "entree": {"ref": "B1", "articles": [article("UNIQUE", "Texte.")]},
+        "sortie": {
+            "ref": "BTC1",
+            "articles": [article("PREMIER", "Texte."), article("2", "Nouveau.")],
+        },
+    }
+    rows = score_step(step, step["entree"]["articles"], [Identical()])
+    assert [(r.numero, r.changed, r.scores["identical"]["identical"]) for r in rows] == [
+        ("1", False, 1.0),
+        ("2", True, 0.0),
+    ]
 
 
 class SameLength(Metric):
