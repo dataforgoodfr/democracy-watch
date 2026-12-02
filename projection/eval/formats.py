@@ -44,7 +44,7 @@ class Row:
     """Résultat d'un article : les scores de chaque métrique, par nom de métrique."""
 
     id: str  # l'étape du corpus
-    numero: str
+    numero: str  # normalisé par text.number_key : « PREMIER » et « UNIQUE » deviennent « 1 »
     changed: bool  # la cible modifie l'article (texte, création ou suppression)
     scores: dict[str, dict[str, float]]
 

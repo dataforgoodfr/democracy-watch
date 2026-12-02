@@ -6,7 +6,7 @@ from statistics import fmean, median
 
 from projection.eval.formats import CorpusArticle, Row, Stats, Step, SubsetSummary
 from projection.eval.metrics.base import Metric, all_metrics
-from projection.eval.metrics.text import normalize, tokens
+from projection.eval.metrics.text import normalize, number_key, tokens
 
 # Sous-ensembles d'articles sur lesquels le résumé est calculé : un nom et un filtre. Ceux que
 # la cible ne modifie pas sont à part : une prédiction qui recopie l'entrée y est parfaite sans
@@ -30,8 +30,9 @@ def text_of(article: CorpusArticle) -> str:
 
 
 def texts_by_number(articles: list[CorpusArticle]) -> dict[str, str]:
-    """{numéro : texte de l'article}, sans les articles créés sans numéro."""
-    return {number: text_of(a) for a in articles if (number := a["numero"]) is not None}
+    """{numéro normalisé (number_key) : texte de l'article}, sans les articles créés sans
+    numéro."""
+    return {number_key(number): text_of(a) for a in articles if (number := a["numero"]) is not None}
 
 
 def similarity(text: str, target: str) -> float:
