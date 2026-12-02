@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { InputGroupButtonProps } from '.'
+import type { InputGroupButtonProps } from '@/components/ui/input-group'
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
-import { inputGroupButtonVariants } from '.'
+import { inputGroupButtonVariants } from '@/components/ui/input-group'
 
 const props = withDefaults(defineProps<InputGroupButtonProps>(), {
   size: 'xs',

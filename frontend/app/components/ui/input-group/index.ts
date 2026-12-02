@@ -3,12 +3,12 @@ import type { HTMLAttributes } from 'vue'
 import type { ButtonVariants } from '@/components/ui/button'
 import { cva } from 'class-variance-authority'
 
-export { default as InputGroup } from './InputGroup.vue'
-export { default as InputGroupAddon } from './InputGroupAddon.vue'
-export { default as InputGroupButton } from './InputGroupButton.vue'
-export { default as InputGroupInput } from './InputGroupInput.vue'
-export { default as InputGroupText } from './InputGroupText.vue'
-export { default as InputGroupTextarea } from './InputGroupTextarea.vue'
+export { default as InputGroup } from '@/components/ui/input-group/InputGroup.vue'
+export { default as InputGroupAddon } from '@/components/ui/input-group/InputGroupAddon.vue'
+export { default as InputGroupButton } from '@/components/ui/input-group/InputGroupButton.vue'
+export { default as InputGroupInput } from '@/components/ui/input-group/InputGroupInput.vue'
+export { default as InputGroupText } from '@/components/ui/input-group/InputGroupText.vue'
+export { default as InputGroupTextarea } from '@/components/ui/input-group/InputGroupTextarea.vue'
 
 export const inputGroupAddonVariants = cva(
   'text-muted-foreground h-auto gap-2 py-1.5 text-sm font-medium group-data-[disabled=true]/input-group:opacity-50 [&>kbd]:rounded-[calc(var(--radius)-5px)] [&>svg:not([class*=size-])]:size-4 flex cursor-text items-center justify-center select-none',

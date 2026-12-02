@@ -5,7 +5,7 @@
     InputGroupInput,
   } from '@/components/ui/input-group'
   import { Search } from '@lucide/vue'
-import { Button } from './ui/button'
+import { Button } from '@/components/ui/button'
 
   const routeQuery = useSearchQuery()
   const query = ref(routeQuery.value)
