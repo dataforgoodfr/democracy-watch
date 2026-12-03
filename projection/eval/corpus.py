@@ -126,16 +126,6 @@ def dossier_steps(lecture, excluded):
             excluded["acte manquant"] += 1
             continue
         deposited = amendements(input_)
-        if name == "commission":
-            # Seule la commission au fond modifie le texte : les amendements adoptés par une
-            # commission saisie pour avis y sont redéposés et revotés, ils compteraient deux fois.
-            if lecture.commission_fond is None:
-                excluded["commission au fond inconnue"] += 1
-                continue
-            fond = [a for a in deposited if a["organe"] == lecture.commission_fond]
-            if dropped := len(deposited) - len(fond):
-                excluded["amendements hors commission au fond"] += dropped
-            deposited = fond
         if not any(a["sort"] == "Adopté" for a in deposited):
             excluded["aucun amendement adopté"] += 1
             continue

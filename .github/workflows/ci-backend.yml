@@ -1,5 +1,5 @@
 # CI backend : lint (ruff), types (ty) et tests (pytest) sur chaque PR et sur main.
-# Se déclenche uniquement sur les PR touchant backend/, pipeline/ ou projection/.
+# Se déclenche uniquement sur les PR touchant backend/ ou pipeline/.
 name: "CI : backend"
 
 on:
@@ -7,14 +7,12 @@ on:
     paths:
       - "backend/**"
       - "pipeline/**"
-      - "projection/**"
       - ".github/workflows/ci-backend.yml"
   push:
     branches: [main]
     paths:
       - "backend/**"
       - "pipeline/**"
-      - "projection/**"
       - ".github/workflows/ci-backend.yml"
 
 permissions:
