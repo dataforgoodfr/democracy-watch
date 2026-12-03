@@ -23,6 +23,16 @@ jobs:
       - name: Installer les dépendances
         run: uv sync --locked --dev
 
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Installer les dépendances frontend
+        run: npm ci
+        working-directory: frontend
+
       - name: pre-commit (ruff, ty, secrets, hygiène)
         # no-commit-to-branch n'a pas de sens en CI (le push sur main arrive après merge)
         run: SKIP=no-commit-to-branch uv run pre-commit run --all-files --show-diff-on-failure
