@@ -35,6 +35,7 @@ AMENDEMENT = {
     "sortAmendement": "Adopté",
     "idDiscussionIdentique": None,
     "signatairesLibelle": "Mme Barth&#232;s",
+    "organeRefUid": "PO1",
 }
 DELETION = dict(
     AMENDEMENT,
@@ -105,6 +106,7 @@ def test_amendement_from():
     assert amendement.date_sort == "2025-02-19T14:21:18"
     assert amendement.id_identique == "42"
     assert amendement.auteur == "Mme Barthès"
+    assert amendement.organe == "PO1"
 
 
 def test_amendements_reads_all_pages(api):
@@ -149,7 +151,7 @@ def test_premiere_lecture_texts(monkeypatch):
     acts = {
         "AN1-DEPOT": [{"dossierRefUid": "DL1", "texteAssocieRefUid": "PIONB1"}],
         "AN1-COM-FOND-RAPPORT": [
-            {"dossierRefUid": "DL1", "texteAdopteRefUid": "PIONBTC1"},
+            {"dossierRefUid": "DL1", "texteAdopteRefUid": "PIONBTC1", "organeRefUid": "PO1"},
             {"dossierRefUid": "DL2", "texteAdopteRefUid": None},
         ],
         # La décision en séance peut viser un TAP : seul le BTA est le texte adopté.
@@ -166,7 +168,11 @@ def test_premiere_lecture_texts(monkeypatch):
     monkeypatch.setattr(tricoteuses, "get", get)
     assert tricoteuses.premiere_lecture_texts(17) == [
         tricoteuses.PremiereLecture(
-            "DL1", depose="PIONB1", commission="PIONBTC1", adopte="PIONBTA1"
+            "DL1",
+            depose="PIONB1",
+            commission="PIONBTC1",
+            adopte="PIONBTA1",
+            commission_fond="PO1",
         )
     ]
 
