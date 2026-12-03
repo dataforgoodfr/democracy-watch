@@ -8,7 +8,7 @@ defineSlots<{
 
 <template>
   <section class="w-full max-w-360 not-last:mb-6">
-    <h5 class="mb-3 text-left">
+    <h5 class="mb-3 text-left font-bold">
       <slot name="title" />
     </h5>
     <p v-if="$slots.subtitle" class="text-sm text-gray-600 text-left mb-3">
