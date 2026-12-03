@@ -1,3 +1,19 @@
+<script lang="ts" setup>
+  import type { BadgeVariants } from '@/components/ui/badge/index'
+  import Badge from "@/components/ui/badge/Badge.vue"
+  type Badge = {
+    color: BadgeVariants['color']
+    label: string
+  }
+  const badges: Badge[] = [
+    { color:'success', label: 'Adopté' },
+    { color:'error', label: 'Rejeté' },
+    { color: 'neutral', label: 'En attente' },
+    { color:'secondary', label: '12 Nouveaux' },
+    { color:'info', label:'Commission au fond' },
+    { color: 'warning', label: 'Commission au fond - j-1' }
+  ]
+</script>
 <template>
   <DesignSystemSection>
     <template #title>
@@ -10,14 +26,12 @@
 
     <template #content>
       <div class="flex flex-wrap items-center gap-3">
-        <UBadge color="success">Adopté</UBadge>
-        <UBadge color="error">Rejeté</UBadge>
-        <UBadge color="error">Art.3 menacé</UBadge>
-        <UBadge color="neutral">En attente</UBadge>
-        <UBadge color="secondary">12 Nouveaux</UBadge>
-        <UBadge color="info">Commission au fond</UBadge>
-        <UBadge color="warning">Commission au fond - j-1</UBadge>
-        <UBadge>Label</UBadge>
+        <Badge
+          v-for="(badge, index) in badges"
+          :key="`badge-${index}`"
+          :color="badge.color">
+          {{ badge.label }}
+        </Badge>
       </div>
     </template>
   </DesignSystemSection>
