@@ -1,4 +1,12 @@
 <script setup lang="ts">
+  import {
+    InputGroup,
+    InputGroupAddon,
+    InputGroupInput
+  } from '@/components/ui/input-group'
+  import { Search } from '@lucide/vue'
+  import { Button } from '@/components/ui/button'
+
   const routeQuery = useSearchQuery()
   const query = ref(routeQuery.value)
   watch(routeQuery, value => (query.value = value))
@@ -16,32 +24,19 @@
     class="flex w-full min-w-0 items-center gap-3"
     @submit.prevent="submit"
   >
-    <UInput
-      v-model="query"
-      icon="i-lucide-search"
-      placeholder="Rechercher un texte de loi, un amendement, un article"
-      aria-label="Rechercher"
-      class="min-w-0 flex-1"
-      :ui="{
-        base: 'h-12 rounded-dw-sm bg-(--dw-fond-surface) text-base ring-0 border border-(--dw-bordure-forte) placeholder:text-(--dw-texte-mention)'
-      }"
-      data-testid="search-input"
-    >
-      <template v-if="query" #trailing>
-        <UButton
-          icon="i-lucide-x"
-          color="neutral"
-          variant="link"
-          size="sm"
-          aria-label="Effacer la recherche"
-          class="text-(--dw-texte-mention) hover:text-(--dw-texte-defaut)"
-          data-testid="search-clear"
-          @click="query = ''"
-        />
-      </template>
-    </UInput>
-    <button type="submit" class="dw-btn h-12 shrink-0 font-bold">
-      Rechercher
-    </button>
+    <InputGroup class="h-12 min-w-0 flex-1 bg-dw-fond-surface dw-border-forte">
+      <InputGroupInput
+        v-model="query"
+        placeholder="Rechercher un texte de loi, un amendement, un article"
+        aria-label="Rechercher"
+        data-testid="search-input"
+        class="placeholder:text-dw-gris-50"
+      />
+      <InputGroupAddon>
+        <Search class="text-dw-gris-50" />
+      </InputGroupAddon>
+    </InputGroup>
+
+    <Button type="submit" class="h-12 shrink-0 font-bold"> Rechercher </Button>
   </form>
 </template>
