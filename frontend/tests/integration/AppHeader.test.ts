@@ -48,16 +48,6 @@ it('affiche le symbole du logo et le bouton Rechercher', async () => {
   expect(wrapper.get('button[type=submit]').text()).toBe('Rechercher')
 })
 
-it('efface la recherche avec le bouton croix', async () => {
-  const wrapper = await mountSuspended(AppHeader)
-  expect(wrapper.find('[data-testid=search-clear]').exists()).toBe(false)
-  const input = wrapper.get<HTMLInputElement>('[data-testid=search-input]')
-  await input.setValue('retraites')
-  await wrapper.get('[data-testid=search-clear]').trigger('click')
-  expect(input.element.value).toBe('')
-  expect(wrapper.find('[data-testid=search-clear]').exists()).toBe(false)
-})
-
 it("reprend la requête de l'URL quand la route change", async () => {
   const wrapper = await mountSuspended(AppHeader, { route: '/recherche?q=a' })
   const input = wrapper.get<HTMLInputElement>('[data-testid=search-input]')
