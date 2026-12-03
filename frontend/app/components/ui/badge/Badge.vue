@@ -1,21 +1,23 @@
 <script setup lang="ts">
-import type { PrimitiveProps } from 'reka-ui'
-import type { HTMLAttributes } from 'vue'
-import type { BadgeVariants } from '.'
-import { reactivePick } from '@vueuse/core'
-import { cn } from 'cn'
-import { Primitive } from 'reka-ui'
-import { badgeVariants } from '.'
+  import type { PrimitiveProps } from 'reka-ui'
+  import type { HTMLAttributes } from 'vue'
+  import type { BadgeVariants } from '.'
+  import { reactivePick } from '@vueuse/core'
+  import { cn } from 'cn'
+  import { Primitive } from 'reka-ui'
+  import { badgeVariants } from '.'
 
-const props = defineProps<PrimitiveProps & {
-  variant?: BadgeVariants['variant']
-  color?: BadgeVariants['color']
-  size?: BadgeVariants['size']
-  class?: HTMLAttributes['class']
-  icon?: string
-}>()
+  const props = defineProps<
+    PrimitiveProps & {
+      variant?: BadgeVariants['variant']
+      color?: BadgeVariants['color']
+      size?: BadgeVariants['size']
+      class?: HTMLAttributes['class']
+      icon?: string
+    }
+  >()
 
-const delegatedProps = reactivePick(props, 'as', 'asChild')
+  const delegatedProps = reactivePick(props, 'as', 'asChild')
 </script>
 
 <template>
