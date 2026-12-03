@@ -4,6 +4,8 @@ L'adaptateur est remplacé par monkeypatch.
 """
 
 import dataclasses
+import hashlib
+import json
 from collections import Counter
 
 import pytest
@@ -124,3 +126,19 @@ def test_seance_unchanged_from_depose(api, monkeypatch):
             == list(step["sortie"]["articles"][0]["lignes"])
             == ["Le premier alinéa."]
         )
+
+
+def test_write_one_file_per_split(tmp_path):
+    """Un fichier par split, chacun avec son empreinte ; les étapes exclues n'en ont pas."""
+    steps = [
+        {"id": "D2:seance", "split": "test", "etape": "seance", "amendements": []},
+        {"id": "D1:commission", "split": "dev", "etape": "commission", "amendements": []},
+        {"id": "D3:commission", "split": "exclu", "etape": "commission", "amendements": []},
+    ]
+    corpora = {split: tmp_path / f"{split}.jsonl" for split in corpus.SPLITS}
+    corpus.write(steps, Counter(), corpora, tmp_path / "manifest.json")
+    manifest = json.loads((tmp_path / "manifest.json").read_text())
+    for split, path in corpora.items():
+        assert [json.loads(line)["split"] for line in path.read_text().splitlines()] == [split]
+        assert manifest["sha256"][split] == hashlib.sha256(path.read_bytes()).hexdigest()
+    assert manifest["par_etape_et_split"]["commission/exclu"] == 1
