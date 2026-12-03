@@ -1,6 +1,8 @@
 <script lang="ts" setup>
+import type { BadgeVariants } from '@/components/ui/badge/index'
+import Badge from "@/components/ui/badge/Badge.vue"
 type BadgeType = {
-  color: "neutral" | "info" | "primary" | "secondary" | "success" | "warning" | "error" | undefined
+  color: BadgeVariants['color']
   icon: string
   label: string
 }
@@ -30,10 +32,10 @@ const badges: BadgeType[] = [
           :key="`badge-${index}`"
           class="flex flex-col items-start"
         >
-          <UBadge :color="badge.color" :icon="badge.icon" class="mb-2">
+          <Badge :color="badge.color" :icon="badge.icon" class="mb-2">
             {{ badge.label }}
-          </UBadge>
-          <UBadge size="lg" :color="badge.color" :icon="badge.icon">{{ badge.label }}</UBadge>
+          </Badge>
+          <Badge size="lg" :color="badge.color" :icon="badge.icon">{{ badge.label }}</Badge>
         </div>
       </div>
     </template>
