@@ -5,16 +5,18 @@ Usage, depuis la racine du repo, une fois le corpus téléchargé (scripts/eval_
     uv run python -m projection.eval.run identity         # ceux nommés
     uv run python -m projection.eval.run --split test --json results.json
 
-La référence « identity » (recopier l'entrée) est toujours lancée : c'est le score à battre.
+Seuls les algorithmes nommés tournent. Pour se comparer à la prod (PRODUCTION, dans
+projection/algorithms/__init__.py), la nommer aussi : `run mon_algo identity`.
 Les textes budgétaires (PLF, PLFSS) sont écartés, comme le prévoit la RFC.
 """
 
 import argparse
 import dataclasses
+import inspect
 import json
 from pathlib import Path
 
-from projection.algorithms import Algorithm, Identity, all_algorithms
+from projection.algorithms import PRODUCTION, Algorithm, all_algorithms
 from projection.eval import corpus
 from projection.eval.formats import Step, SubsetSummary
 from projection.eval.metrics import score_step, summarize
@@ -32,14 +34,26 @@ TITLES = {
 }
 
 
+def misplaced(algorithm: Algorithm) -> bool:
+    """Vrai si l'algorithme n'est pas défini dans son propre dossier, à son nom
+    (projection/algorithms/<name>/) : un algorithme dans un fichier seul est refusé."""
+    return Path(inspect.getfile(type(algorithm))).parent.name != algorithm.name
+
+
 def select(names: list[str]) -> list[Algorithm]:
-    """Les algorithmes nommés, tous si aucun, toujours précédés de la référence."""
+    """Les algorithmes nommés, dans l'ordre et sans doublon, tous si aucun."""
     available = {algorithm.name: algorithm for algorithm in all_algorithms()}
     unknown = [name for name in names if name not in available]
     if unknown:
         raise SystemExit(f"Unknown algorithms: {unknown}. Available: {sorted(available)}")
-    chosen = dict.fromkeys([Identity.name, *(names or available)])
-    return [available[name] for name in chosen]
+    chosen = [available[name] for name in dict.fromkeys(names or available)]
+    wrong = [algorithm.name for algorithm in chosen if misplaced(algorithm)]
+    if wrong:
+        raise SystemExit(
+            f"Algorithms not in their own folder: {wrong}. "
+            "Each algorithm lives in projection/algorithms/<name>/."
+        )
+    return chosen
 
 
 def load_steps(split: str) -> list[Step]:
@@ -70,6 +84,7 @@ def table(results: dict[str, dict[str, SubsetSummary]]) -> str:
         lines += ["", f"{TITLES.get(subset, subset)}: {summary.articles} articles"]
         lines.append(f"  {'algorithm':<20}{header}")
         for name, result in results.items():
+            label = f"{name} (prod)" if name == PRODUCTION else name
             cells = []
             for metric, key in SHOWN.values():
                 stats = result[subset].scores.get(metric, {}).get(key)
@@ -77,7 +92,7 @@ def table(results: dict[str, dict[str, SubsetSummary]]) -> str:
                     cells.append("—")
                 else:
                     cells.append(f"{stats['mean']:.3f}")
-            lines.append(f"  {name:<20}" + "".join(f"{cell:>12}" for cell in cells))
+            lines.append(f"  {label:<20}" + "".join(f"{cell:>12}" for cell in cells))
     return "\n".join(lines)
 
 

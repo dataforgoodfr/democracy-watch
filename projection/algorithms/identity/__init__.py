@@ -4,7 +4,7 @@ from projection.eval.formats import CorpusArticle
 
 class Identity(Algorithm):
     """Référence : recopie l'entrée sans appliquer aucun amendement. Le score obtenu sans rien
-    faire, toujours lancé par la commande."""
+    faire."""
 
     name = "identity"
 
