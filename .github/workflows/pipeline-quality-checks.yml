@@ -1,0 +1,239 @@
+# Contrôles qualité de la pipeline SQL (CI sur PR/push et futur cron quotidien).
+#
+# Deux jobs en parallèle :
+#   - `unit-tests` : tests unitaires Python de la pipeline (`pipeline/tests`).
+#   - `sql-checks` : matrice sur chaque source (`tricoteuses`, `clair`), qui exécute ses
+#                    adaptateurs et contrôles SQL en mode `extract` ou `live`.
+#
+# Différences entre les deux modes (`data_source` dans `matrix.include`) :
+#   - `extract` (extrait DuckDB figé sur S3 — par défaut sur PR/push) :
+#       * Source : snapshot DuckDB de référence téléchargé depuis S3 (reproductible, sans toucher à la prod).
+#       * Contrôles : exécute les invariants génériques (`*.sql`) ET les tests figés (`*_extract.sql`)
+#         qui vérifient des UID, comptages et états exacts sur cet extrait de référence.
+#       * Config requise : vars.PIPELINE_S3_BUCKET, vars.PIPELINE_S3_TRICOTEUSES_EXTRACT_KEY,
+#         vars.PIPELINE_S3_CLAIR_EXTRACT_KEY, secrets.PIPELINE_S3_ACCESS_KEY_ID,
+#         secrets.PIPELINE_S3_SECRET_ACCESS_KEY
+#         (optionnels : vars.PIPELINE_S3_ENDPOINT, vars.PIPELINE_S3_REGION avec défaut `fr-par`).
+#   - `live` (base Postgres vivante en lecture seule — prévu pour le cron quotidien) :
+#       * Source : base Postgres hébergée interrogée directement en `READ_ONLY`.
+#       * Contrôles : exécute UNIQUEMENT les invariants génériques (`*.sql`) ; les fichiers `*_extract.sql`
+#         sont ignorés car les données parlementaires évoluent chaque jour.
+#       * Config requise : secrets.CANUTES_POSTGRES_DSN, secrets.CLAIR_POSTGRES_DSN.
+name: Pipeline Quality Checks
+
+# ---------------------------------------------------------------------------
+# 1. Déclencheurs
+# ---------------------------------------------------------------------------
+on:
+  # Déclenché sur PR et push sur `main` quand le code pipeline ou ce workflow change.
+  pull_request:
+    paths: ["pipeline/**", ".github/workflows/pipeline-quality-checks.yml"]
+  push:
+    branches: [main]
+    paths: ["pipeline/**", ".github/workflows/pipeline-quality-checks.yml"]
+  # Lancement manuel depuis l'onglet Actions de GitHub.
+  workflow_dispatch:
+  # Cron quotidien (désactivé tant que les bases Postgres live ne sont pas connectées).
+  # Pour activer le cron quotidien :
+  #   1. Configurer `secrets.CANUTES_POSTGRES_DSN` et/ou `secrets.CLAIR_POSTGRES_DSN` dans GitHub,
+  #   2. Passer `data_source` à `live` pour la/les sources prêtes dans `matrix.include` ci-dessous,
+  #   3. Décommenter les deux lignes `schedule:` ci-dessous (ici 05h00 UTC chaque jour).
+  # schedule:
+  #   - cron: "0 5 * * *"
+
+# ---------------------------------------------------------------------------
+# 2. Permissions et concurrence
+# ---------------------------------------------------------------------------
+# Moindre privilège : lecture seule du dépôt, aucune écriture sur la base ou le repo.
+permissions:
+  contents: read
+
+# Annule les runs redondants sur une même PR, mais n'annule jamais un run planifié (`schedule`).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+
+jobs:
+  # -------------------------------------------------------------------------
+  # 3. Job 1 : tests unitaires Python de l'exécuteur (`pipeline/tests`)
+  # -------------------------------------------------------------------------
+  # Tourne toujours (sur bases synthétiques isolées), même avant la mise sur S3 ou la connexion live.
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.14"
+
+      - name: Installer les dépendances
+        run: uv sync --locked --dev
+
+      - name: Tests unitaires de la pipeline
+        run: uv run pytest pipeline/tests -q
+
+  # -------------------------------------------------------------------------
+  # 4. Job 2 : adaptateurs et contrôles SQL (symétrique `tricoteuses` / `clair`)
+  # -------------------------------------------------------------------------
+  sql-checks:
+    name: SQL checks (${{ matrix.source }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      # Un échec sur une source n'annule pas l'autre source dans la matrice.
+      fail-fast: false
+      matrix:
+        include:
+          # Pour basculer une source sur Postgres live : commenter `extract`, décommenter `live`
+          # (et décommenter `schedule:` ci-dessus pour activer le cron quotidien).
+          - source: tricoteuses
+            data_source: extract
+            # data_source: live
+            s3_extract_key_var: PIPELINE_S3_TRICOTEUSES_EXTRACT_KEY
+            postgres_dsn_secret: CANUTES_POSTGRES_DSN  # pragma: allowlist secret
+          - source: clair
+            data_source: extract
+            # data_source: live
+            s3_extract_key_var: PIPELINE_S3_CLAIR_EXTRACT_KEY
+            postgres_dsn_secret: CLAIR_POSTGRES_DSN  # pragma: allowlist secret
+
+    steps:
+      - uses: actions/checkout@v5
+
+      # GitHub Actions interdit `secrets.*` dans `if:` : on vérifie via `env:` la présence des scripts SQL
+      # et des secrets/variables requis pour ignorer gracieusement la source tant qu'elle n'est pas prête.
+      - name: Vérifier les scripts SQL et la configuration (${{ matrix.source }})
+        id: preflight
+        env:
+          SOURCE: ${{ matrix.source }}
+          DATA_SOURCE: ${{ matrix.data_source }}
+          S3_BUCKET: ${{ vars.PIPELINE_S3_BUCKET }}
+          S3_EXTRACT_KEY: ${{ vars[matrix.s3_extract_key_var] }}
+          S3_EXTRACT_KEY_VAR: ${{ matrix.s3_extract_key_var }}
+          S3_ACCESS_KEY_ID: ${{ secrets.PIPELINE_S3_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY: ${{ secrets.PIPELINE_S3_SECRET_ACCESS_KEY }}
+          POSTGRES_DSN: ${{ secrets[matrix.postgres_dsn_secret] }}
+          POSTGRES_DSN_SECRET: ${{ matrix.postgres_dsn_secret }}
+        run: |
+          # 1) Validation de `DATA_SOURCE` (`extract` ou `live`).
+          if [ "$DATA_SOURCE" != "extract" ] && [ "$DATA_SOURCE" != "live" ]; then
+            echo "::error::DATA_SOURCE invalide : $DATA_SOURCE (attendu : extract ou live)"
+            exit 1
+          fi
+
+          # 2) Détection des scripts SQL (`nullglob` évite qu'un dossier vide reste `*.sql`).
+          # En mode `live`, les tests figés `*_extract.sql` sont ignorés comme dans `run_checks.py`.
+          shopt -s nullglob
+          adapters=(pipeline/sql/adapters/"$SOURCE"/*.sql)
+          checks=()
+          for check_file in pipeline/sql/checks/"$SOURCE"/*.sql; do
+            if [ "$DATA_SOURCE" = "live" ] && [[ "$check_file" == *_extract.sql ]]; then
+              continue
+            fi
+            checks+=("$check_file")
+          done
+          if [ ${#adapters[@]} -eq 0 ] || [ ${#checks[@]} -eq 0 ]; then
+            echo "::notice::${SOURCE} (${DATA_SOURCE}) ignoré (scripts SQL absents dans pipeline/sql/{adapters,checks}/${SOURCE}/)."
+            echo "${SOURCE} (${DATA_SOURCE}) : contrôles SQL ignorés (aucun script SQL applicable dans \`pipeline/sql/{adapters,checks}/${SOURCE}/\`)." >> "$GITHUB_STEP_SUMMARY"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # 3) Vérification des secrets/variables requis (`ready=false` si non configuré).
+          missing=()
+          if [ "$DATA_SOURCE" = "extract" ]; then
+            if [ -z "$S3_BUCKET" ]; then
+              missing+=("vars.PIPELINE_S3_BUCKET")
+            fi
+            if [ -z "$S3_EXTRACT_KEY" ]; then
+              missing+=("vars.${S3_EXTRACT_KEY_VAR}")
+            fi
+            if [ -z "$S3_ACCESS_KEY_ID" ]; then
+              missing+=("secrets.PIPELINE_S3_ACCESS_KEY_ID")
+            fi
+            if [ -z "$S3_SECRET_ACCESS_KEY" ]; then
+              missing+=("secrets.PIPELINE_S3_SECRET_ACCESS_KEY")
+            fi
+          else
+            if [ -z "$POSTGRES_DSN" ]; then
+              missing+=("secrets.${POSTGRES_DSN_SECRET}")
+            fi
+          fi
+
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::notice::${SOURCE} (${DATA_SOURCE}) ignoré (configuration manquante : ${missing[*]})."
+            echo "${SOURCE} (${DATA_SOURCE}) : contrôles SQL ignorés (${missing[*]})." >> "$GITHUB_STEP_SUMMARY"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # N'installe `uv` et les dépendances d'exécution (`--no-dev`, sans pytest/ruff) que si la source est prête ;
+      # `--no-sync` réutilise ensuite cet environnement tel quel lors des étapes `run_checks`.
+      - uses: astral-sh/setup-uv@v5
+        if: steps.preflight.outputs.ready == 'true'
+        with:
+          enable-cache: true
+          python-version: "3.14"
+
+      - name: Installer les dépendances
+        if: steps.preflight.outputs.ready == 'true'
+        run: uv sync --locked --no-dev
+
+      # Télécharge l'extrait DuckDB dans le répertoire temporaire du runner (hors workspace git).
+      # `PIPELINE_S3_ENDPOINT` est optionnel : utile pour un stockage S3-compatible (Scaleway, OVH, etc.).
+      - name: Télécharger l'extrait DuckDB depuis S3
+        if: steps.preflight.outputs.ready == 'true' && matrix.data_source == 'extract'
+        env:
+          SOURCE: ${{ matrix.source }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.PIPELINE_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.PIPELINE_S3_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ vars.PIPELINE_S3_REGION || 'fr-par' }}
+          S3_ENDPOINT: ${{ vars.PIPELINE_S3_ENDPOINT }}
+          S3_BUCKET: ${{ vars.PIPELINE_S3_BUCKET }}
+          S3_EXTRACT_KEY: ${{ vars[matrix.s3_extract_key_var] }}
+        run: |
+          args=()
+          if [ -n "$S3_ENDPOINT" ]; then
+            args+=(--endpoint-url "$S3_ENDPOINT")
+          fi
+          aws s3 cp "${args[@]}" "s3://${S3_BUCKET}/${S3_EXTRACT_KEY}" "${RUNNER_TEMP}/${SOURCE}_extract.duckdb"
+
+      # `--duckdb-path` déduit automatiquement `--mode extract` (invariants génériques + `*_extract.sql`).
+      # `2>&1 | tee` affiche les logs en direct tout en enregistrant stdout/stderr dans `${RUNNER_TEMP}/checks.txt`
+      # pour le résumé GitHub ; `set -o pipefail` garantit l'échec du job si `run_checks` retourne une erreur.
+      - name: Exécuter les adaptateurs et contrôles SQL (extrait DuckDB)
+        if: steps.preflight.outputs.ready == 'true' && matrix.data_source == 'extract'
+        env:
+          SOURCE: ${{ matrix.source }}
+        run: |
+          set -o pipefail
+          uv run --no-sync python -m pipeline.run_checks --source "$SOURCE" --duckdb-path "${RUNNER_TEMP}/${SOURCE}_extract.duckdb" 2>&1 | tee "${RUNNER_TEMP}/checks.txt"
+
+      # `PIPELINE_POSTGRES_DSN` déduit automatiquement `--mode live` (invariants génériques uniquement).
+      - name: Exécuter les adaptateurs et contrôles SQL (Postgres live)
+        if: steps.preflight.outputs.ready == 'true' && matrix.data_source == 'live'
+        env:
+          SOURCE: ${{ matrix.source }}
+          PIPELINE_POSTGRES_DSN: ${{ secrets[matrix.postgres_dsn_secret] }}
+        run: |
+          set -o pipefail
+          uv run --no-sync python -m pipeline.run_checks --source "$SOURCE" 2>&1 | tee "${RUNNER_TEMP}/checks.txt"
+
+      # `success() || failure()` affiche la sortie des contrôles dans le résumé GitHub même en cas d'échec,
+      # tout en ignorant le résumé si le job est annulé ; `[ -s ... ]` évite d'écrire un bloc vide.
+      - name: Publier le résumé des contrôles
+        if: (success() || failure()) && steps.preflight.outputs.ready == 'true'
+        env:
+          SOURCE: ${{ matrix.source }}
+          DATA_SOURCE: ${{ matrix.data_source }}
+        run: |
+          if [ -s "${RUNNER_TEMP}/checks.txt" ]; then
+            printf '### Pipeline Quality Checks - %s (%s)\n```text\n%s\n```\n' "$SOURCE" "$DATA_SOURCE" "$(cat "${RUNNER_TEMP}/checks.txt")" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # Job futur à brancher après validation des contrôles (`needs: [sql-checks]`, sur `schedule`) :
+  #   - publication des Parquet / catalogue DuckLake (`pipeline/commit/ducklake/`)
+  #   - indexation Meilisearch (`pipeline/commit/search/`)

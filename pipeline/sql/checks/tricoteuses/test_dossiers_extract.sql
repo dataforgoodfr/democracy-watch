@@ -161,5 +161,5 @@ FROM (
 ) t
 WHERE c1 != 1 OR c2 != 1;
 
-SELECT 'PASS: test_dossiers_snapshot.sql (' || COUNT(*) || ' dossiers dans l''extrait)' AS result
+SELECT 'PASS: test_dossiers_extract.sql (' || COUNT(*) || ' dossiers dans l''extrait)' AS result
 FROM dossiers;

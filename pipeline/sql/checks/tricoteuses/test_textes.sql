@@ -7,7 +7,7 @@
 --              Invariants génériques compatibles avec une base mise à jour
 --              quotidiennement (états évolutifs).
 --              Les spot-checks figés sur l'extrait de référence sont isolés dans
---              `pipeline/sql/checks/tricoteuses/test_textes_snapshot.sql`.
+--              `pipeline/sql/checks/tricoteuses/test_textes_extract.sql`.
 -- Prérequis  : exécuter `pipeline/sql/adapters/tricoteuses/textes.sql` dans la même session DuckDB.
 -- Convention : chaque assertion lève `error(...)` si une ligne viole la règle,
 --              et la dernière requête renvoie un résumé `PASS` si tout réussit.

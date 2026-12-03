@@ -71,5 +71,5 @@ WHERE uid IN (
 )
 LIMIT 1;
 
-SELECT 'PASS: test_textes_snapshot.sql (' || COUNT(*) || ' textes dans l''extrait)' AS result
+SELECT 'PASS: test_textes_extract.sql (' || COUNT(*) || ' textes dans l''extrait)' AS result
 FROM textes;

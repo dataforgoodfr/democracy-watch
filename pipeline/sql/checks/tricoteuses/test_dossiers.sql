@@ -6,7 +6,7 @@
 --              Invariants génériques compatibles avec une base mise à jour
 --              quotidiennement (états évolutifs).
 --              Les spot-checks figés sur l'extrait de référence sont isolés dans
---              `sql/canutes/tests/test_dossiers_snapshot.sql`.
+--              `pipeline/sql/checks/tricoteuses/test_dossiers_extract.sql`.
 -- Prérequis  : exécuter `sql/canutes/dossiers.sql` dans la même session DuckDB.
 -- Convention : chaque assertion lève `error(...)` si une ligne viole la règle,
 --              et la dernière requête renvoie un résumé `PASS` si tout réussit.
