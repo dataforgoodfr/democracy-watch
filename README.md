@@ -43,14 +43,18 @@ Messages sur stderr ; niveau réglable par `DW_LOG_LEVEL` (INFO par défaut).
 Compare les algorithmes de projection aux textes officiels du corpus.
 
 ```bash
-uv run python -m scripts.eval_corpus download   # télécharge le corpus dev (une fois)
-uv run python -m projection.eval.run             # lance tous les algorithmes
-uv run python -m projection.eval.run identity    # seulement ceux nommés
+uv run python -m scripts.eval_corpus download          # télécharge le corpus dev (une fois)
+uv run python -m projection.eval.run                    # lance tous les algorithmes
+uv run python -m projection.eval.run mon_algo identity  # seulement ceux nommés
 ```
 
-Un algorithme est une sous-classe de `Algorithm` dans `projection/algorithms/`,
-une métrique une sous-classe de `Metric` dans `projection/eval/metrics/` : un fichier chacun,
-importé dans le `__init__.py` du dossier.
+Un algorithme est une sous-classe de `Algorithm` dans son propre dossier,
+`projection/algorithms/<nom>/` (code, données et tests), importée dans
+`projection/algorithms/__init__.py` ; l'évaluation refuse un algorithme défini dans un fichier
+seul. L'algorithme de prod, le score à battre, est désigné par `PRODUCTION` dans ce même fichier :
+pour s'y comparer, le nommer aussi. Une métrique est une sous-classe de `Metric` dans
+`projection/eval/metrics/`. Le parcours complet est décrit dans
+[docs/systeme-eval.md](docs/systeme-eval.md).
 
 Les articles continuent d'évoluer, donc avoir un corpus figé à partir de l'API Tricoteuses n'est
 pas possible. On publie donc le corpus entier sur Hugging Face
@@ -64,9 +68,9 @@ Le corpus est publié en deux fichiers, `dev.jsonl` et `test.jsonl`, chacun avec
 le manifeste. En local, on ne télécharge que `dev` : `test` ne sert qu'à la comparaison finale, en
 CI (`download --split test`).
 
-En CI, chaque PR qui touche `projection/` est évaluée sur `dev` à chaque push tant qu'elle est en
-brouillon, puis sur `dev` et `test` à chaque push une fois prête pour relecture. Les scores sont
-commentés sur la PR.
+En CI, les PR en brouillon ne sont pas évaluées : pendant le développement, on évalue `dev` en
+local. Une fois la PR prête pour relecture, chaque push est évalué sur `dev` et `test` ; les
+scores sont dans le résumé du job.
 
 ### Publier une nouvelle version du corpus
 
