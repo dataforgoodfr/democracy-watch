@@ -12,6 +12,11 @@ partie. Les numéros d'alinéa visent le texte d'entrée : chaque alinéa d'entr
 (Slot), et les insertions s'y accrochent, pour que les amendements précédents ne décalent pas la
 numérotation. Une partie non reconnue, ou dont les mots sont introuvables, est ignorée.
 
+Les sous-amendements adoptés sont appliqués, avec les mêmes formules, au dispositif de leur
+amendement parent (ses alinéas sont ses paragraphes) avant que celui-ci ne soit appliqué. Deux
+amendements adoptés au dispositif identique, sans être liés comme identiques, ne sont appliqués
+qu'une fois.
+
 Les textes sont comparés et rendus avec espaces et apostrophes unifiées.
 """
 
@@ -242,6 +247,29 @@ def apply_part(article: Article, part: str, previous: int | None) -> int | None:
     return first
 
 
+def dispositifs(amendements: list[dict]) -> dict[str, list[str]]:
+    """Les alinéas du dispositif de chaque amendement, par uid, après application de ses
+    sous-amendements adoptés (dans l'ordre d'examen)."""
+    result = {
+        a["uid"]: [clean(line) for line in paragraphs(a.get("dispositif"))]
+        for a in amendements
+        if a.get("uid")
+    }
+    subs = [a for a in amendements if a.get("sort") == "Adopté" and a.get("parent_uid")]
+    for sub in sorted(subs, key=lambda a: a.get("tri_amendement") or ""):
+        parent = result.get(sub["parent_uid"])
+        if not parent:
+            continue
+        amended = Article(parent)
+        lines = [clean(line) for line in paragraphs(sub.get("dispositif"))]
+        lines = [line.replace("cet amendement", "cet article") for line in lines]
+        previous = None
+        for part in parts(lines):
+            previous = apply_part(amended, part, previous)
+        result[sub["parent_uid"]] = amended.lines()
+    return result
+
+
 class RegexV1(Algorithm):
     """regex_v0, plus les modifications d'alinéas, de phrases et de mots."""
 
@@ -251,11 +279,16 @@ class RegexV1(Algorithm):
         articles = {number_key(a["numero"]): Article(a["lignes"]) for a in entree if a["numero"]}
         created: dict[str, list[CorpusArticle]] = {}  # article voisin → articles additionnels
 
+        texts = dispositifs(amendements)
+        applied: set[tuple[str, tuple[str, ...]]] = set()  # (cible, dispositif) déjà appliqués
         for amendement in adopted(amendements):
             vise = " ".join((amendement.get("article_vise") or "").split())
-            lines = [clean(line) for line in paragraphs(amendement.get("dispositif"))]
-            if not lines:
+            lines = texts.get(amendement.get("uid") or "") or [
+                clean(line) for line in paragraphs(amendement.get("dispositif"))
+            ]
+            if not lines or (vise, tuple(lines)) in applied:
                 continue
+            applied.add((vise, tuple(lines)))
             if vise.startswith(("APRÈS ART. ", "AVANT ART. ")):
                 if not NOT_AN_ARTICLE.search(lines[0].replace("'", "’")):
                     neighbour = number_key(vise.split("ART. ", 1)[1])

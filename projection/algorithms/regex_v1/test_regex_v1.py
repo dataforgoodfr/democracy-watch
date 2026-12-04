@@ -111,3 +111,33 @@ def test_v0_toujours_couvert():
     sortie = RegexV1().predict(ENTREE, amendements)
     assert sortie[1] == {"numero": "2", "lignes": [], "supprime": True}
     assert sortie[2] == {"numero": None, "lignes": ["Le Gouvernement remet un rapport."]}
+
+
+def test_doublon_non_lie_applique_une_seule_fois():
+    insertion = "<p>Après l’alinéa 1, insérer l’alinéa suivant :</p><p>« Le loup hurle. »</p>"
+    lignes = premier(insertion, insertion)
+    assert lignes == ["Le chat dort.", "Le loup hurle.", "Le chien mange vite.", "Le lapin court."]
+
+
+def test_sous_amendement_adopte_modifie_son_parent():
+    parent = adopte("<p>À l’alinéa 2, substituer au mot : « chien » le mot : « loup ».</p>")
+    parent["uid"] = "P"
+    sous = adopte("<p>À l’alinéa 1, substituer au mot : « « loup » » le mot : « « renard » ».</p>")
+    sous |= {"uid": "S", "parent_uid": "P", "tri": "b"}
+    sortie = RegexV1().predict(ENTREE, [parent, sous])
+    assert sortie[0]["lignes"][1] == "Le renard mange vite."
+
+
+def test_completer_cet_amendement():
+    parent = adopte("<p>I. – Supprimer l’alinéa 1.</p>")
+    parent["uid"] = "P"
+    sous = adopte(
+        "<p>Compléter cet amendement par l’alinéa suivant :</p>"
+        "<p>« II. – Supprimer l’alinéa 3. »</p>"
+    )
+    sous |= {"uid": "S", "parent_uid": "P"}
+    assert premier_avec([parent, sous]) == ["Le chien mange vite."]
+
+
+def premier_avec(amendements):
+    return RegexV1().predict(ENTREE, amendements)[0]["lignes"]
