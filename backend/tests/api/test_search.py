@@ -1,14 +1,13 @@
 """Tests de la recherche : route et adaptateur Meilisearch, sans vrai Meilisearch."""
 
 import pytest
+from api.app.api import app
+from api.app.exceptions import SearchUnavailable
+from api.app.interfaces.search import SearchProtocol
+from api.app.model.search import SearchParams, SearchResponse
+from api.app.search_client import MeilisearchSearchClient
 from fastapi.testclient import TestClient
 from meilisearch.errors import MeilisearchCommunicationError
-
-from backend.api.app.api import app
-from backend.api.app.exceptions import SearchUnavailable
-from backend.api.app.interfaces.search import SearchProtocol
-from backend.api.app.model.search import SearchParams, SearchResponse
-from backend.api.app.search_client import MeilisearchSearchClient
 
 
 class FakeSearchClient:
@@ -23,7 +22,11 @@ class FakeSearchClient:
         if self.error:
             raise self.error
         return SearchResponse(
-            query=params.q, results=[{"id": 1}], total=1, limit=params.limit, offset=params.offset
+            query=params.q,
+            results=[{"id": 1}],
+            total=1,
+            limit=params.limit,
+            offset=params.offset,
         )
 
 

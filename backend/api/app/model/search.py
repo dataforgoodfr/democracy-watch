@@ -18,7 +18,8 @@ class SearchParams(BaseModel):
         description="""
                 Request a specific results page (1-indexed).
                 Use together with hitsPerPage.
-                When this parameter is set, the response includes totalHits and totalPages instead of estimatedTotalHits.
+                When this parameter is set, the response includes totalHits and totalPages
+                instead of estimatedTotalHits.
                 page and hitsPerPage take precedence over offset and limit.
                 Required range: x >= 0""",
     )
