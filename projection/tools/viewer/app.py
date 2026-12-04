@@ -1,0 +1,249 @@
+"""Visionneuse de l'évaluation : ce que chaque algorithme prédit, comparé au texte officiel.
+
+Jeu de développement seulement (le test ne sert qu'à la comparaison finale). Les prédictions
+sont calculées à la demande puis gardées en mémoire : le premier appel par algorithme est long.
+
+Usage, depuis la racine du repo, une fois le corpus téléchargé (scripts/eval_corpus.py) :
+    uv run uvicorn projection.tools.viewer.app:app --port 8766
+"""
+
+import difflib
+import html
+import re
+from functools import cache
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+
+from projection.algorithms import PRODUCTION, all_algorithms
+from projection.eval.formats import CorpusArticle, Step
+from projection.eval.metrics import Words, summarize
+from projection.eval.metrics.scoring import NEW, pair_new, score_step, text_of, texts_by_number
+from projection.eval.metrics.text import normalize, number_key
+from projection.eval.run import load_steps
+
+SPLIT = "dev"
+WORD = re.compile(r"\S+\s*")  # un mot et les blancs qui le suivent (dont les fins d'alinéa)
+TAG = re.compile(r"<[^>]+>")
+TARGET = re.compile(r"^ART\.\s+(.+)$")  # « ART. 5 BIS » ; « APRÈS ART. 5 » vise un article créé
+
+app = FastAPI(title="Visionneuse de l'évaluation")
+
+
+@cache
+def algorithms():
+    return {a.name: a for a in all_algorithms()}
+
+
+@cache
+def steps() -> dict[str, Step]:
+    return {s["id"]: s for s in load_steps(SPLIT)}
+
+
+def step_of(step_id: str) -> Step:
+    if step_id not in steps():
+        raise HTTPException(404, "étape inconnue (seul le développement est visible)")
+    return steps()[step_id]
+
+
+@cache
+def prediction(algorithm: str, step_id: str) -> list[CorpusArticle]:
+    if algorithm not in algorithms():
+        raise HTTPException(404, f"algorithme inconnu : {algorithm}")
+    step = step_of(step_id)
+    return algorithms()[algorithm].predict(step["entree"]["articles"], step["amendements"])
+
+
+@cache
+def single_prediction(algorithm: str, step_id: str, uid: str) -> list[CorpusArticle]:
+    """Prédiction avec ce seul amendement, compté comme adopté quel que soit son sort, pour voir
+    ce qu'il produit. Un sous-amendement est appliqué avec son parent, sans lequel il ne vise
+    rien."""
+    if algorithm not in algorithms():
+        raise HTTPException(404, f"algorithme inconnu : {algorithm}")
+    step = step_of(step_id)
+    by_uid = {a["uid"]: a for a in step["amendements"]}
+    if uid not in by_uid:
+        raise HTTPException(404, "amendement inconnu")
+    parent = by_uid.get(by_uid[uid]["parent_uid"] or "")
+    chosen = [{**a, "sort": "Adopté"} for a in (parent, by_uid[uid]) if a is not None]
+    return algorithms()[algorithm].predict(step["entree"]["articles"], chosen)
+
+
+def paired_articles(step: Step, predicted_articles: list[CorpusArticle]) -> dict[str, dict]:
+    """{numéro : textes d'entrée, prédit et officiel}, appariés comme dans scoring.score_step."""
+    inputs = texts_by_number(step["entree"]["articles"])
+    targets = texts_by_number(step["sortie"]["articles"])
+    predicted = texts_by_number(predicted_articles)
+    new = [text_of(a) for a in predicted_articles if a["numero"] is None]
+    free = {n: t for n, t in targets.items() if t and n not in inputs and n not in predicted}
+    pairs = pair_new(new, free)
+    unpaired = []
+    for rank, text in enumerate(new):
+        if rank in pairs:
+            predicted[pairs[rank]] = text
+        else:
+            unpaired.append(text)
+    articles = {}
+    for number in dict.fromkeys([*inputs, *targets, *predicted]):
+        articles[number] = {
+            "entree": inputs.get(number, ""),
+            "predit": predicted.get(number, ""),
+            "officiel": targets.get(number, ""),
+            "cree": number in pairs.values(),
+        }
+    for rank, text in enumerate(unpaired, 1):
+        articles[f"{NEW} {rank}"] = {"entree": "", "predit": text, "officiel": "", "cree": True}
+    return articles
+
+
+def summary(a: dict) -> dict:
+    exact = normalize(a["predit"]) == normalize(a["officiel"])
+    return {
+        "touche": normalize(a["entree"]) != normalize(a["officiel"]),
+        "exact": exact,
+        "f1": round(Words().score(a["predit"], a["officiel"])["f1"], 3),
+    }
+
+
+def diff(before: str, after: str) -> list[dict]:
+    """Diff mot à mot : [{t: "=" | "+" | "-", s: texte}], les blancs comparés à part."""
+    old, new = WORD.findall(before), WORD.findall(after)
+    matcher = difflib.SequenceMatcher(
+        None, [normalize(w) for w in old], [normalize(w) for w in new], autojunk=False
+    )
+    segments: list[dict] = []
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        parts = [("=", new[j1:j2])] if tag == "equal" else [("-", old[i1:i2]), ("+", new[j1:j2])]
+        for t, words in parts:
+            if not words:
+                continue
+            if segments and segments[-1]["t"] == t:
+                segments[-1]["s"] += "".join(words)
+            else:
+                segments.append({"t": t, "s": "".join(words)})
+    return segments
+
+
+def targeted_number(amendement: dict) -> str | None:
+    """Numéro normalisé de l'article que vise l'amendement, None s'il en crée un."""
+    match = TARGET.match((amendement["article_vise"] or "").strip())
+    return number_key(match[1]) if match else None
+
+
+def plain(dispositif: str | None) -> str:
+    """Le dispositif HTML en texte : un alinéa par paragraphe."""
+    text = re.sub(r"</p>|<br\s*/?>", "\n", dispositif or "")
+    return html.unescape(TAG.sub("", text)).strip()
+
+
+@app.get("/")
+def page():
+    return FileResponse(Path(__file__).with_name("index.html"))
+
+
+@app.get("/api/versions")
+def versions():
+    """Les algorithmes, la prod en premier."""
+    return sorted(algorithms(), key=lambda name: (name != PRODUCTION, name))
+
+
+@cache
+def scores(algorithm: str) -> dict:
+    rows = [r for s in steps() for r in score_step(steps()[s], prediction(algorithm, s))]
+    return {subset: {"articles": v.articles, **v.scores} for subset, v in summarize(rows).items()}
+
+
+@app.get("/api/comparaison")
+def comparison():
+    """Moyennes par sous-ensemble d'articles, pour chaque algorithme. Long au premier appel."""
+    return {name: scores(name) for name in versions()}
+
+
+@app.get("/api/etapes")
+def list_steps(version: str):
+    output = []
+    for step_id, step in steps().items():
+        paired = paired_articles(step, prediction(version, step_id))
+        articles = [summary(a) for a in paired.values()]
+        touched = [a for a in articles if a["touche"]]
+        output.append(
+            {
+                "id": step_id,
+                "titre": step["titre"],
+                "etape": step["etape"],
+                "adoptes": sum(a["sort"] == "Adopté" for a in step["amendements"]),
+                "touches": len(touched),
+                "exacts_%": round(100 * sum(a["exact"] for a in touched) / len(touched))
+                if touched
+                else None,
+            }
+        )
+    return output
+
+
+@app.get("/api/etape")
+def step_detail(version: str, step: str):
+    s = step_of(step)
+    adopted = [targeted_number(a) for a in s["amendements"] if a["sort"] == "Adopté"]
+    return {
+        "titre": s["titre"],
+        "entree": s["entree"]["ref"],
+        "sortie": s["sortie"]["ref"],
+        "articles": [
+            {"id": number, **summary(a), "cree": a["cree"], "nb_amendements": adopted.count(number)}
+            for number, a in paired_articles(s, prediction(version, step)).items()
+        ],
+    }
+
+
+@app.get("/api/article")
+def article_detail(version: str, step: str, article: str):
+    s = step_of(step)
+    a = paired_articles(s, prediction(version, step)).get(article)
+    if a is None:
+        raise HTTPException(404, "article inconnu")
+    amendements = sorted(
+        (x for x in s["amendements"] if targeted_number(x) == article),
+        key=lambda x: (x["sort"] != "Adopté", x["tri_amendement"] or ""),
+    )
+    return {
+        "numero": article,
+        **summary(a),
+        "autres_adoptes": sum(
+            x["sort"] == "Adopté" and targeted_number(x) == article for x in s["amendements"]
+        ),
+        "cree": a["cree"],
+        "officiel_supprime": not a["officiel"],
+        "effet": diff(a["entree"], a["predit"]),
+        "reel": diff(a["entree"], a["officiel"]),
+        "ecart": diff(a["predit"], a["officiel"]),
+        "amendements": [
+            {
+                "uid": x["uid"],
+                "numero": x["numero"],
+                "sort": x["sort"],
+                "parent": bool(x["parent_uid"]),
+                "dispositif": plain(x["dispositif"]),
+            }
+            for x in amendements
+        ],
+    }
+
+
+@app.get("/api/amendement")
+def amendement_detail(version: str, step: str, article: str, uid: str):
+    """Ce que produit l'amendement seul sur l'article, comparé au texte officiel."""
+    s = step_of(step)
+    official = paired_articles(s, prediction(version, step)).get(article)
+    if official is None:
+        raise HTTPException(404, "article inconnu")
+    alone = paired_articles(s, single_prediction(version, step, uid)).get(article)
+    predicted = alone["predit"] if alone else ""
+    return {
+        "effet": diff(official["entree"], predicted),
+        "reel": diff(official["entree"], official["officiel"]),
+        "ecart": diff(predicted, official["officiel"]),
+        "inchange": normalize(predicted) == normalize(official["entree"]),
+    }
