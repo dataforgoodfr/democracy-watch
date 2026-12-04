@@ -1,8 +1,7 @@
 """Tests de l'API FastAPI."""
 
+from api.app.api import app
 from fastapi.testclient import TestClient
-
-from democracy_watch.api import app
 
 
 def test_health_repond_ok():
