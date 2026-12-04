@@ -10,7 +10,7 @@
   >
     <img :src="symbole" alt="" width="56" height="56" />
     <span
-      class="text-[22px] leading-7 font-extrabold tracking-[-0.02em] text-(--dw-texte-action) italic"
+      class="text-[22px] leading-7 font-extrabold tracking-[-0.02em] text-dw-texte-action italic"
     >
       Democracy Watch
     </span>

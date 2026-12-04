@@ -53,6 +53,7 @@ class Amendement:
     id_identique: str | None = None  # série d'amendements identiques, votés ensemble
     auteur: str | None = None
     numero_ordre: int | None = None
+    organe: str | None = None  # commission qui l'examine (« PO419610 »), ou la séance
 
 
 @dataclasses.dataclass(frozen=True)
@@ -80,6 +81,7 @@ class PremiereLecture:
     depose: str | None = None
     commission: str | None = None
     adopte: str | None = None  # le BTA, jamais le TAP
+    commission_fond: str | None = None  # organe de la commission saisie au fond
 
 
 class TextNotFound(Exception):
@@ -171,6 +173,7 @@ def amendement_from(data):
         numero_ordre=int(order)
         if (order := str(data.get("numeroOrdreDepot") or "")).isdigit()
         else None,
+        organe=data.get("organeRefUid"),
     )
 
 
@@ -231,5 +234,8 @@ def premiere_lecture_texts(legislature):
         ):
             ref = act.get(field)
             if act.get("dossierRefUid") and ref and (key != "adopte" or "BTA" in ref):
-                dossiers.setdefault(act["dossierRefUid"], {})[key] = ref
+                texts = dossiers.setdefault(act["dossierRefUid"], {})
+                texts[key] = ref
+                if key == "commission":
+                    texts["commission_fond"] = act.get("organeRefUid")
     return [PremiereLecture(dossier, **texts) for dossier, texts in sorted(dossiers.items())]

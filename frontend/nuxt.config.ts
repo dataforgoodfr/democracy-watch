@@ -1,8 +1,14 @@
+import tailwindcss from '@tailwindcss/vite'
+
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
+  ssr: false,
   devtools: { enabled: true },
-  modules: ['@nuxt/ui', '@nuxt/icon', '@nuxt/fonts', '@pinia/nuxt'],
+  modules: ['@nuxt/icon', '@nuxt/fonts', '@pinia/nuxt'],
   css: ['~/assets/css/main.css'],
+  vite: {
+    plugins: [tailwindcss()]
+  },
   fonts: {
     defaults: {
       weights: [400, 500, 700, 800],
@@ -32,7 +38,6 @@ export default defineNuxtConfig({
     }
   },
   runtimeConfig: {
-    api: { url: '' },
     public: {
       api: { url: 'http://localhost:8000' }
     }

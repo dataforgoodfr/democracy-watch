@@ -11,8 +11,9 @@ class Algorithm(ABC):
     """Un algorithme de projection : la fonction F de la RFC, entrée → sortie. Il ne voit jamais
     la sortie officielle.
 
-    Pour en ajouter un : un module de ce paquet, avec une sous-classe qui définit `name` et
-    `predict`, importé dans __init__.py. Il est alors lancé par défaut (voir all_algorithms).
+    Pour en ajouter un : un dossier de ce paquet, au nom de l'algorithme, avec une sous-classe
+    qui définit `name` et `predict`, importée dans __init__.py. Il est alors lancé par défaut
+    (voir all_algorithms).
     """
 
     name: ClassVar[str]  # nom donné à la commande et affiché dans les résultats

@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from projection.algorithms import Algorithm
+from projection.algorithms import PRODUCTION, Algorithm, Identity, all_algorithms
 from projection.eval import corpus, run
 
 
@@ -23,11 +23,13 @@ def step(id_, split, finances=False):
 
 @pytest.fixture
 def built(monkeypatch, tmp_path):
-    """Corpus : D1 (dev), D2 (dev, budgétaire), D3 (test)."""
+    """Corpus : D1 (dev), D2 (dev, budgétaire), D3 (test), un fichier par split."""
+    corpora = {split: tmp_path / f"{split}.jsonl" for split in corpus.SPLITS}
     steps = [step("D1", "dev"), step("D2", "dev", True), step("D3", "test")]
-    (tmp_path / "corpus.jsonl").write_text("".join(json.dumps(s) + "\n" for s in steps))
-    (tmp_path / "manifest.json").write_text(json.dumps({"sha256": "abcdef0123"}))
-    monkeypatch.setattr(corpus, "CORPUS", tmp_path / "corpus.jsonl")
+    for split, path in corpora.items():
+        path.write_text("".join(json.dumps(s) + "\n" for s in steps if s["split"] == split))
+    (tmp_path / "manifest.json").write_text(json.dumps({"version": "abcdef0123"}))
+    monkeypatch.setattr(corpus, "CORPORA", corpora)
     monkeypatch.setattr(corpus, "MANIFEST", tmp_path / "manifest.json")
     return tmp_path
 
@@ -46,23 +48,48 @@ class Deleting(Algorithm):
         return []
 
 
-def test_select():
+class Other(Algorithm):
+    name = "other"
+
+    def predict(self, entree, amendements):
+        return entree
+
+
+def test_select(monkeypatch):
     assert [p.name for p in run.select([])] == ["identity"]
     assert [p.name for p in run.select(["identity", "identity"])] == ["identity"]
     with pytest.raises(SystemExit, match="Unknown algorithms"):
         run.select(["deleting"])
+    # Seuls les algorithmes nommés tournent : identity n'est plus ajouté d'office.
+    monkeypatch.setattr(run, "all_algorithms", lambda: [Identity(), Other()])
+    monkeypatch.setattr(run, "misplaced", lambda algorithm: False)
+    assert [p.name for p in run.select(["other"])] == ["other"]
+    assert [p.name for p in run.select([])] == ["identity", "other"]
+
+
+def test_select_refuses_single_file(monkeypatch):
+    """Un algorithme défini dans un fichier seul (ici, ce fichier de test) est refusé."""
+    monkeypatch.setattr(run, "all_algorithms", lambda: [Identity(), Deleting()])
+    assert not run.misplaced(Identity()) and run.misplaced(Deleting())
+    with pytest.raises(SystemExit, match=r"not in their own folder: \['deleting'\]"):
+        run.select(["deleting"])
+
+
+def test_production_exists():
+    assert PRODUCTION in [algorithm.name for algorithm in all_algorithms()]
 
 
 def test_main(built, capsys):
     run.main(["--json", str(built / "results.json")])
     out = capsys.readouterr().out
     assert "Corpus abcdef01" in out and "1 steps" in out
+    assert "identity (prod)" in out
     results = json.loads((built / "results.json").read_text())
     assert list(results) == ["identity"]
     assert results["identity"]["changed"]["scores"]["identical"]["identical"]["mean"] == 0.0
 
 
 def test_missing_corpus(built):
-    (built / "corpus.jsonl").unlink()
-    with pytest.raises(SystemExit, match="eval_corpus download"):
-        run.load_steps("dev")
+    (built / "test.jsonl").unlink()
+    with pytest.raises(SystemExit, match="download --split test"):
+        run.load_steps("test")

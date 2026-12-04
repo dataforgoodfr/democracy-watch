@@ -1,7 +1,6 @@
-# Évalue les algorithmes de projection sur chaque PR qui touche projection/, brouillons compris.
-# PR brouillon : split dev à chaque push. PR prête pour relecture : dev et test à chaque push, pour
-# que le score test commenté soit celui du code qu'on va merger. Pas de test en brouillon : ce
-# serait régler l'algorithme dessus.
+# Évalue les algorithmes de projection sur chaque PR prête pour relecture qui touche projection/ :
+# dev et test à chaque push. Les brouillons ne sont pas évalués : pendant le développement, on
+# évalue dev en local. Les scores sont dans le résumé du job, pas en commentaire de la PR.
 name: Evaluation
 
 on:
@@ -11,42 +10,14 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
-  changed:
-    # paths regarde toute la PR : un push qui ne touche pas ces dossiers (un commit vide, la
-    # doc…) ne relance rien. L'ouverture de la PR, sa réouverture et son passage en relecture
-    # évaluent toujours, et un push dont on ne retrouve pas le commit précédent (typiquement après
-    # un force-push) aussi.
-    runs-on: ubuntu-latest
-    outputs:
-      run: ${{ steps.diff.outputs.run }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      - id: diff
-        env:
-          ACTION: ${{ github.event.action }}
-          BEFORE: ${{ github.event.before }}
-          AFTER: ${{ github.event.after }}
-        run: |
-          if [ "$ACTION" != synchronize ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null \
-            || ! git diff --quiet "$BEFORE" "$AFTER" -- projection scripts/eval_corpus.py \
-              .github/workflows/eval.yml; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
-
   eval:
-    needs: changed
-    if: needs.changed.outputs.run == 'true'
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        split: ${{ fromJSON(github.event.pull_request.draft && '["dev"]' || '["dev", "test"]') }}
+        split: [dev, test]
     env:
       SPLIT: ${{ matrix.split }}
       COMMIT: ${{ github.event.pull_request.head.sha }}
@@ -63,7 +34,7 @@ jobs:
 
       - name: Download the corpus
         # La version que pointe le manifeste, vérifiée par son empreinte (scripts/eval_corpus.py)
-        run: uv run python -m scripts.eval_corpus download
+        run: uv run python -m scripts.eval_corpus download --split "$SPLIT"
 
       - name: Evaluate
         run: |
@@ -73,14 +44,4 @@ jobs:
             echo '```text'
             cat eval.txt
             echo '```'
-          } > comment.md
-          cat comment.md >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Comment on the PR
-        # Un nouveau commentaire par run. Une PR venant d'un fork ne peut pas écrire sur le repo :
-        # le résumé du job suffit alors.
-        if: github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-        run: gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body-file comment.md
+          } >> "$GITHUB_STEP_SUMMARY"
