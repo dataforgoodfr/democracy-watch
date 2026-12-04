@@ -11,7 +11,6 @@ deployments: []
 mcp_servers:
 - figma
 - nuxt
-- nuxt-ui
 mcp_configs:
   figma:
     name: figma
@@ -23,9 +22,4 @@ mcp_configs:
     transport: http
     registry: false
     url: https://nuxt.com/mcp
-  nuxt-ui:
-    name: nuxt-ui
-    transport: http
-    registry: false
-    url: https://ui.nuxt.com/mcp
 mcp_target_servers: {}
