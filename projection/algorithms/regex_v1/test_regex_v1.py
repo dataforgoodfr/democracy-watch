@@ -1,0 +1,113 @@
+import pytest
+
+from projection.algorithms.regex_v1 import RegexV1, join, parts, quotes
+
+ENTREE = [
+    {"numero": "PREMIER", "lignes": ["Le chat dort.", "Le chien mange vite.", "Le lapin court."]},
+    {"numero": "2", "lignes": ["Texte 2."]},
+]
+
+
+def adopte(dispositif, article_vise="ART. PREMIER", tri="a"):
+    return {
+        "article_vise": article_vise,
+        "dispositif": dispositif,
+        "sort": "Adopté",
+        "parent_uid": None,
+        "id_identique": None,
+        "tri_amendement": tri,
+    }
+
+
+def premier(*dispositifs):
+    amendements = [adopte(d, tri=str(i)) for i, d in enumerate(dispositifs)]
+    return RegexV1().predict(ENTREE, amendements)[0]["lignes"]
+
+
+def test_quotes_garde_les_citations_imbriquees():
+    assert quotes("substituer aux mots : « a « b » » les mots : « c ».") == (
+        "substituer aux mots : «» les mots : «».",
+        ["a « b »", "c"],
+    )
+
+
+def test_parts_decoupe_les_parties_hors_des_citations():
+    lignes = ["I. – À l'alinéa 1, supprimer le mot : « chat ».", "« II. – Cité »"]
+    lignes.append("II. – En conséquence, à l'alinéa 2, supprimer le mot : « vite ».")
+    assert parts(lignes) == [
+        "À l'alinéa 1, supprimer le mot : « chat ».\n« II. – Cité »",
+        "à l'alinéa 2, supprimer le mot : « vite ».",
+    ]
+
+
+def test_join_sans_espace_devant_la_virgule():
+    assert join("Le chat ", ", gris,", "dort") == "Le chat, gris, dort"
+
+
+@pytest.mark.parametrize(
+    ("dispositif", "attendu"),
+    [
+        (
+            "<p>À l’alinéa 2, substituer au mot : « chien » le mot : « loup ».</p>",
+            "Le loup mange vite.",
+        ),
+        (
+            "<p>À l’alinéa 2, après le mot : « chien », insérer les mots : « noir ».</p>",
+            "Le chien noir mange vite.",
+        ),
+        (
+            "<p>À l’alinéa 2, avant le mot : « vite », insérer le mot : « très ».</p>",
+            "Le chien mange très vite.",
+        ),
+        ("<p>À l’alinéa 2, supprimer le mot : « vite ».</p>", "Le chien mange."),
+        ("<p>Compléter l’alinéa 2 par les mots : « et bien ».</p>", "Le chien mange vite et bien."),
+        (
+            "<p>Compléter l’alinéa 2 par la phrase suivante : « Il dort ».</p>",
+            "Le chien mange vite. Il dort.",
+        ),
+        (
+            "<p>Après le mot : « mange », rédiger ainsi la fin de l’alinéa 2 : « peu ».</p>",
+            "Le chien mange peu",
+        ),
+        (
+            "<p>Au début de l’alinéa 2, insérer la mention : « I. – ».</p>",
+            "I. – Le chien mange vite.",
+        ),
+    ],
+)
+def test_operations_sur_les_mots(dispositif, attendu):
+    assert premier(dispositif)[1] == attendu
+
+
+def test_numeros_d_alinea_de_l_entree_malgre_les_insertions():
+    lignes = premier(
+        "<p>Après l’alinéa 1, insérer l’alinéa suivant :</p><p>« Le loup hurle. »</p>",
+        "<p>Supprimer l’alinéa 2.</p>",
+        "<p>Rédiger ainsi l’alinéa 3 :</p><p>« Le lapin saute. »</p>",
+    )
+    assert lignes == ["Le chat dort.", "Le loup hurle.", "Le lapin saute."]
+
+
+def test_amendement_en_plusieurs_parties_et_meme_alinea():
+    dispositif = (
+        "<p>I. – À l’alinéa 1, substituer au mot : « chat » le mot : « tigre ».</p>"
+        "<p>II. – En conséquence, au même alinéa, substituer au mot : « dort » le mot : « va ».</p>"
+    )
+    assert premier(dispositif)[0] == "Le tigre va."
+
+
+def test_partie_non_reconnue_ignoree_et_article_inchange():
+    sortie = RegexV1().predict(
+        ENTREE, [adopte("<p>À l’alinéa 2, supprimer le mot : « absent ».</p>")]
+    )
+    assert sortie == ENTREE
+
+
+def test_v0_toujours_couvert():
+    amendements = [
+        adopte("<p>Supprimer cet article.</p>", "ART. 2"),
+        adopte("<p>Le Gouvernement remet un rapport.</p>", "APRÈS ART. 2"),
+    ]
+    sortie = RegexV1().predict(ENTREE, amendements)
+    assert sortie[1] == {"numero": "2", "lignes": [], "supprime": True}
+    assert sortie[2] == {"numero": None, "lignes": ["Le Gouvernement remet un rapport."]}
