@@ -3,9 +3,9 @@
 from meilisearch import Client
 from meilisearch.errors import MeilisearchError
 
-from .model.search import SearchParams, SearchResponse
 from .exceptions import SearchUnavailable
 from .interfaces.search import SearchProtocol
+from .model.search import SearchParams, SearchResponse
 from .settings import SearchSettings
 
 
@@ -18,22 +18,27 @@ class MeilisearchSearchClient(SearchProtocol):
     @classmethod
     def from_settings(cls, settings: SearchSettings) -> MeilisearchSearchClient:
         """Construit le client à partir de la configuration de l'API."""
-        api_key = settings.meilisearch_api_key
+        api_key = settings.api_key
         # HttpUrl ajoute un « / » final, que le client Meilisearch doublerait dans ses chemins
-        url = str(settings.meilisearch_url).rstrip("/")
+        url = str(settings.url).rstrip("/")
         client = Client(url, api_key.get_secret_value() if api_key else None)
-        return cls(client, settings.meilisearch_index)
+        return cls(client, settings.index)
 
     def search(self, params: SearchParams) -> SearchResponse:
         """Lance la recherche et traduit la réponse Meilisearch vers le schéma de l'API."""
+
         try:
-            raw = self._index.search(params.q, {"limit": params.limit, "offset": params.offset})
+            raw = self._index.search(
+                params.q,
+                params.model_dump(by_alias=True, exclude_none=True, exclude={"q"}),
+            )
         except MeilisearchError as error:
             raise SearchUnavailable(str(error)) from error
         return SearchResponse(
             query=params.q,
             results=raw["hits"],
-            total=raw["estimatedTotalHits"],
+            # avec page ou hitsPerPage, Meilisearch renvoie totalHits au lieu d'estimatedTotalHits
+            total=raw.get("totalHits", raw.get("estimatedTotalHits")),
             limit=params.limit,
             offset=params.offset,
         )

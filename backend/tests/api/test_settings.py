@@ -13,9 +13,9 @@ def test_settings_valeurs_par_defaut(monkeypatch):
 
     settings = SearchSettings()
 
-    assert str(settings.meilisearch_url) == "http://localhost:7700/"
-    assert settings.meilisearch_api_key is None
-    assert settings.meilisearch_index == "amendements"
+    assert str(settings.url) == "http://localhost:7700/"
+    assert settings.api_key is None
+    assert settings.index == "amendements"
 
 
 def test_settings_lus_dans_l_environnement(monkeypatch):
@@ -25,10 +25,10 @@ def test_settings_lus_dans_l_environnement(monkeypatch):
 
     settings = SearchSettings()
 
-    assert str(settings.meilisearch_url) == "http://meili:7700/"
-    assert settings.meilisearch_api_key is not None
-    assert settings.meilisearch_api_key.get_secret_value() == "cle"
-    assert settings.meilisearch_index == "textes"
+    assert str(settings.url) == "http://meili:7700/"
+    assert settings.api_key is not None
+    assert settings.api_key.get_secret_value() == "cle"
+    assert settings.index == "textes"
 
 
 def test_client_construit_depuis_les_settings(monkeypatch):
@@ -42,9 +42,7 @@ def test_client_construit_depuis_les_settings(monkeypatch):
             recu["index"] = name
 
     monkeypatch.setattr("backend.api.app.search_client.Client", FakeMeili)
-    settings = SearchSettings(
-        meilisearch_url="http://meili:7700", meilisearch_api_key="cle", meilisearch_index="textes"
-    )
+    settings = SearchSettings(url="http://meili:7700", api_key="cle", index="textes")
 
     MeilisearchSearchClient.from_settings(settings)
 

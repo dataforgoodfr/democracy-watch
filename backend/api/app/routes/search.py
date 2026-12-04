@@ -5,10 +5,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ..dependencies import get_settings
-from ..model.search import SearchParams, SearchResponse
-from ..search_client import MeilisearchSearchClient
 from ..exceptions import SearchUnavailable
 from ..interfaces.search import SearchProtocol
+from ..model.search import SearchParams, SearchResponse
+from ..search_client import MeilisearchSearchClient
 from ..settings import SearchSettings
 
 router = APIRouter(prefix="/search", tags=["search"])

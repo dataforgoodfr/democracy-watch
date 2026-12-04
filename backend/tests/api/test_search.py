@@ -5,10 +5,10 @@ from fastapi.testclient import TestClient
 from meilisearch.errors import MeilisearchCommunicationError
 
 from backend.api.app.api import app
-from backend.api.app.model.search import SearchParams, SearchResponse
-from backend.api.app.search_client import MeilisearchSearchClient
 from backend.api.app.exceptions import SearchUnavailable
 from backend.api.app.interfaces.search import SearchProtocol
+from backend.api.app.model.search import SearchParams, SearchResponse
+from backend.api.app.search_client import MeilisearchSearchClient
 
 
 class FakeSearchClient:
@@ -62,9 +62,18 @@ def test_search_renvoie_503_si_moteur_indisponible(use_client):
     assert reponse.status_code == 503
 
 
-@pytest.mark.parametrize("params", [{}, {"q": ""}, {"q": "x", "limit": 0}, {"q": "x", "offset": -1}])
+@pytest.mark.parametrize(
+    "params", [{}, {"q": ""}, {"q": "x", "limit": 0}, {"q": "x", "offset": -1}]
+)
 def test_search_refuse_les_parametres_invalides(use_client, params):
     assert use_client(FakeSearchClient()).get("/search", params=params).status_code == 422
+
+
+def test_search_params_exporte_hits_per_page_en_camel_case():
+    dump = SearchParams(q="climat", hits_per_page=5).model_dump(by_alias=True)
+
+    assert dump["hitsPerPage"] == 5
+    assert "hits_per_page" not in dump
 
 
 class FakeIndex:
@@ -99,6 +108,25 @@ def test_adaptateur_traduit_la_reponse_meilisearch():
     assert reponse == SearchResponse(
         query="climat", results=[{"id": 3}], total=42, limit=5, offset=10
     )
+
+
+def test_adaptateur_envoie_la_pagination_par_page_en_camel_case():
+    index = FakeIndex(raw={"hits": [], "totalHits": 7, "totalPages": 2})
+    client = MeilisearchSearchClient(FakeMeili(index), "amendements")
+
+    reponse = client.search(SearchParams(q="climat", page=2, hits_per_page=5))
+
+    assert index.calls == [("climat", {"limit": 20, "offset": 0, "page": 2, "hitsPerPage": 5})]
+    assert reponse.total == 7
+
+
+def test_adaptateur_accepte_une_recherche_sans_resultat():
+    index = FakeIndex(raw={"hits": [], "estimatedTotalHits": 0})
+    client = MeilisearchSearchClient(FakeMeili(index), "amendements")
+
+    reponse = client.search(SearchParams(q="introuvable"))
+
+    assert reponse == SearchResponse(query="introuvable", results=[], total=0, limit=20, offset=0)
 
 
 def test_adaptateur_traduit_les_erreurs_meilisearch():

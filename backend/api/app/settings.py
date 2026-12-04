@@ -1,12 +1,15 @@
 """Configuration de l'API, lue dans les variables d'environnement."""
 
 from pydantic import HttpUrl, SecretStr
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class SearchSettings(BaseSettings):
-    """Réglages de la recherche ; chaque champ se surcharge par la variable d'environnement du même nom."""
+    """Réglages de la recherche ; chaque champ se surcharge par la variable d'environnement
+    du même nom préfixée par `MEILISEARCH_` (ex. `url` ← `MEILISEARCH_URL`)."""
 
-    meilisearch_url: HttpUrl = HttpUrl("http://localhost:7700")
-    meilisearch_api_key: SecretStr | None = None
-    meilisearch_index: str = "amendements"
+    model_config = SettingsConfigDict(env_prefix="MEILISEARCH_")
+
+    url: HttpUrl = HttpUrl("http://localhost:7700")
+    api_key: SecretStr | None = None
+    index: str = "amendements"
