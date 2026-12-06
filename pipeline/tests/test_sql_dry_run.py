@@ -1,0 +1,152 @@
+"""Tests de dry-run DuckDB sur tables vides pour les requêtes SQL de la pipeline.
+
+Conventions attendues par la découverte automatique des fichiers :
+- Adaptateurs : `pipeline/sql/adapters/<source>/<nom_table>.sql`
+  (chaque script doit créer la table `main.<nom_table>`).
+- Contrôles qualité : `pipeline/sql/checks/<source>/*.sql`.
+- Modèle interne : `pipeline/sql/model/**/*.sql`.
+- Schémas sources vides : `pipeline/tests/fixtures/<source>_schema.sql`.
+"""
+
+from pathlib import Path
+
+import duckdb
+import pytest
+
+PIPELINE_SQL_DIR = Path(__file__).resolve().parents[1] / "sql"
+FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
+
+# TODO (pour les futurs contributeurs ajoutant de nouveaux fichiers SQL) :
+# - Nouvel adaptateur `pipeline/sql/adapters/<source>/<nom_table>.sql` :
+#   s'assurer que le script crée `main.<nom_table>` et compléter
+#   `pipeline/tests/fixtures/<source>_schema.sql` avec les tables/colonnes sources vides
+#   utilisées (ou créer ce fichier DDL vide pour une nouvelle source, ex. `clair_schema.sql`).
+# - Nouveau contrôle qualité `pipeline/sql/checks/<source>/*.sql` :
+#   pris en compte automatiquement via EXPLAIN après exécution des adaptateurs de la source.
+# - Nouveau modèle interne `pipeline/sql/model/**/*.sql` :
+#   exécuté automatiquement par ordre alphabétique ; si un ordre explicite entre tables du
+#   modèle devient nécessaire, adapter `test_model_sql_dry_run_on_empty_tables` en conséquence.
+
+
+def _discover_adapter_sql() -> list[Path]:
+    """Retourne les fichiers SQL d'adaptateurs triés par chemin."""
+    return sorted((PIPELINE_SQL_DIR / "adapters").glob("*/*.sql"))
+
+
+def _discover_model_sql() -> list[Path]:
+    """Retourne les fichiers SQL du modèle interne triés par chemin."""
+    return sorted((PIPELINE_SQL_DIR / "model").rglob("*.sql"))
+
+
+def _discover_check_sql() -> list[Path]:
+    """Retourne les fichiers SQL de contrôles qualité triés par chemin."""
+    return sorted((PIPELINE_SQL_DIR / "checks").glob("*/*.sql"))
+
+
+def _load_source_schema(con: duckdb.DuckDBPyConnection, source: str) -> None:
+    """Charge le schéma vide de la source donnée dans la connexion DuckDB."""
+    # Chaque dossier sous `adapters/<source>/` ou `checks/<source>/` doit avoir son DDL vide.
+    schema_path = FIXTURES_DIR / f"{source}_schema.sql"
+    assert schema_path.exists(), f"Schéma source manquant pour '{source}' : {schema_path}"
+    con.execute(schema_path.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize(
+    "sql_path",
+    _discover_adapter_sql(),
+    ids=lambda path: str(path.relative_to(PIPELINE_SQL_DIR)),
+)
+def test_adapter_sql_dry_run_on_empty_tables(sql_path: Path) -> None:
+    """Vérifie qu'un script d'adaptateur s'exécute sans erreur sur des tables sources vides."""
+    # Le dossier parent donne le nom de la source et le nom du fichier celui de la table créée.
+    source = sql_path.parent.name
+    table_name = sql_path.stem
+
+    # Exécuter la requête sur tables vides permet à DuckDB de vérifier syntaxe, colonnes,
+    # types et COMMENT ON sans jamais toucher aux bases partagées.
+    with duckdb.connect(":memory:") as con:
+        _load_source_schema(con, source)
+        con.execute(sql_path.read_text(encoding="utf-8"))
+
+        columns = con.execute(
+            """
+            SELECT column_name
+            FROM information_schema.columns
+            WHERE table_schema = 'main' AND table_name = ?
+            """,
+            [table_name],
+        ).fetchall()
+        assert columns, f"Table 'main.{table_name}' non créée par {sql_path.name}"
+
+        row_count = con.execute(f'SELECT COUNT(*) FROM "{table_name}"').fetchone()
+        assert row_count == (0,)
+
+
+def test_model_sql_dry_run_on_empty_tables() -> None:
+    """Vérifie que les scripts du modèle interne s'exécutent sans erreur sur des tables vides."""
+    model_files = _discover_model_sql()
+    if not model_files:
+        return
+
+    # Le modèle interne s'appuie sur les tables produites par les adaptateurs : on charge donc
+    # tous les schémas sources puis tous les adaptateurs avant d'exécuter `model/**/*.sql`.
+    with duckdb.connect(":memory:") as con:
+        for schema_path in sorted(FIXTURES_DIR.glob("*_schema.sql")):
+            con.execute(schema_path.read_text(encoding="utf-8"))
+
+        for adapter_path in _discover_adapter_sql():
+            con.execute(adapter_path.read_text(encoding="utf-8"))
+
+        for model_path in model_files:
+            con.execute(model_path.read_text(encoding="utf-8"))
+
+        created_tables = {
+            row[0]
+            for row in con.execute(
+                "SELECT table_name FROM information_schema.tables WHERE table_schema = 'main'"
+            ).fetchall()
+        }
+
+        for table_name in sorted(created_tables):
+            row_count = con.execute(f'SELECT COUNT(*) FROM "{table_name}"').fetchone()
+            assert row_count == (0,)
+
+
+@pytest.mark.parametrize(
+    "sql_path",
+    _discover_check_sql(),
+    ids=lambda path: str(path.relative_to(PIPELINE_SQL_DIR)),
+)
+def test_check_sql_explain_on_empty_tables(sql_path: Path) -> None:
+    """Vérifie via EXPLAIN la syntaxe et le typage de chaque requête de contrôle qualité."""
+    source = sql_path.parent.name
+
+    with duckdb.connect(":memory:") as con:
+        _load_source_schema(con, source)
+
+        # Les contrôles qualité interrogent les tables produites par les adaptateurs de la source.
+        for adapter_path in sorted((PIPELINE_SQL_DIR / "adapters" / source).glob("*.sql")):
+            con.execute(adapter_path.read_text(encoding="utf-8"))
+
+        # `extract_statements` découpe proprement le SQL (sans casser sur les `;` dans les chaînes).
+        statements = con.extract_statements(sql_path.read_text(encoding="utf-8"))
+        assert statements, f"Aucune instruction SQL détectée dans {sql_path.name}"
+
+        # On utilise EXPLAIN plutôt que l'exécution directe : les checks lèvent volontairement
+        # `error(...)` quand les tables sont vides ou ciblent des UID d'un extrait figé,
+        # mais EXPLAIN valide quand même le parsing, les colonnes et les types.
+        for statement in statements:
+            con.execute(f"EXPLAIN {statement.query}")
+
+
+def test_explain_rejects_unknown_column() -> None:
+    """Vérifie qu'EXPLAIN détecte bien une colonne inexistante sur une table vide."""
+    # Garde-fou : confirme que le test basé sur EXPLAIN échoue bien en cas de colonne invalide.
+    dossiers_sql = PIPELINE_SQL_DIR / "adapters" / "tricoteuses" / "dossiers.sql"
+
+    with duckdb.connect(":memory:") as con:
+        _load_source_schema(con, "tricoteuses")
+        con.execute(dossiers_sql.read_text(encoding="utf-8"))
+
+        with pytest.raises(duckdb.BinderException):
+            con.execute("EXPLAIN SELECT colonne_inexistante FROM dossiers")
