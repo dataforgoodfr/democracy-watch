@@ -140,13 +140,13 @@ def test_check_sql_explain_on_empty_tables(sql_path: Path) -> None:
 
 
 def test_explain_rejects_unknown_column() -> None:
-    """Vérifie qu'EXPLAIN détecte bien une colonne inexistante sur une table vide."""
-    # Garde-fou : confirme que le test basé sur EXPLAIN échoue bien en cas de colonne invalide.
-    dossiers_sql = PIPELINE_SQL_DIR / "adapters" / "tricoteuses" / "dossiers.sql"
-
+    """Vérifie qu'EXPLAIN rejette bien une colonne inexistante même sur une table vide."""
+    # Méta-test (garde-fou sur le mécanisme DuckDB, indépendant de tout fichier SQL du repo) :
+    # `test_check_sql_explain_on_empty_tables` s'appuie sur `EXPLAIN` pour valider les contrôles
+    # qualité sans les exécuter. Ce test confirme qu'`EXPLAIN` déclenche effectivement la phase de
+    # binding et lève une `BinderException` si une colonne n'existe pas, même avec 0 ligne.
     with duckdb.connect(":memory:") as con:
-        _load_source_schema(con, "tricoteuses")
-        con.execute(dossiers_sql.read_text(encoding="utf-8"))
+        con.execute("CREATE TABLE dummy (id INTEGER)")
 
         with pytest.raises(duckdb.BinderException):
-            con.execute("EXPLAIN SELECT colonne_inexistante FROM dossiers")
+            con.execute("EXPLAIN SELECT colonne_inexistante FROM dummy")
