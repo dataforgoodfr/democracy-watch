@@ -48,6 +48,7 @@ ALINEAS = re.compile(r"alinéas? (\d+)(?: (?:à|et) (\d+))?")
 ORDINALS = {"premier": 0, "première": 0, "second": 1, "seconde": 1, "deuxième": 1}
 ORDINALS |= {"troisième": 2, "quatrième": 3, "dernier": -1, "dernière": -1}
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-ZÀÂÉÈÊÎÔÛ«])")
+DELETE_WORDS = r"supprimer (les|le|la|l')? ?(mots?|références?|signe|nombre|année|date)"
 
 
 def clean(text: str) -> str:
@@ -134,68 +135,103 @@ def new_lines(part: str) -> list[str]:
     return cited_lines([line.strip() for line in content.split("\n") if line.strip()])
 
 
+def substitute(text: str, instruction: str, old: str, new: str) -> str | None:
+    """Remplace `old` par `new` : toutes les occurrences, ou celle désignée (la première par
+    défaut)."""
+    if old not in text:
+        return None
+    if re.search(r"(deux|trois|toutes les) occurrences", instruction):
+        return join(text.replace(old, new))
+    occurrence = re.search(r"(\w+) occurrence", instruction)
+    rank = ORDINALS.get(occurrence[1], 0) if occurrence else 0
+    positions = [m.start() for m in re.finditer(re.escape(old), text)]
+    if rank >= len(positions):
+        return None
+    at = positions[rank]
+    return join(text[:at], new, text[at + len(old) :])
+
+
+def rewrite_end(text: str, cited: list[str]) -> str | None:
+    """Réécrit la fin de l'alinéa après les mots cités (seconde citation), ou la supprime."""
+    anchor = cited[0] if cited else ""
+    if not anchor or anchor not in text:
+        return None
+    end = text.index(anchor) + len(anchor)
+    if len(cited) >= 2:
+        return join(text[:end], cited[1])
+    return join(text[:end]) + "."
+
+
+def insert_sentence(text: str, instruction: str, sentence: str) -> str | None:
+    """Insère une phrase après la phrase désignée (« après la deuxième phrase »)."""
+    ordinal = re.search(r"après la (\w+) phrase", instruction)
+    if not ordinal:
+        return None
+    parts_ = sentences(text)
+    rank = ORDINALS.get(ordinal[1], 0)
+    if rank >= len(parts_):
+        return None
+    parts_.insert(rank + 1 if rank >= 0 else len(parts_), sentence)
+    return join(*parts_)
+
+
+def insert_words(text: str, instruction: str, anchor: str, inserted: str) -> str | None:
+    """Insère des mots avant ou après l'ancre citée."""
+    if anchor not in text:
+        return None
+    at = text.index(anchor)
+    if re.search(r"\bavant\b", instruction.split("insérer")[0]):
+        return join(text[:at], inserted, text[at:])
+    return join(text[: at + len(anchor)], inserted, text[at + len(anchor) :])
+
+
+def delete_words(text: str, words: str) -> str | None:
+    """Supprime la première occurrence des mots cités."""
+    if not words or words not in text:
+        return None
+    at = text.index(words)
+    return join(text[:at], text[at + len(words) :])
+
+
+def delete_sentence(text: str, ordinal: str) -> str | None:
+    """Supprime la phrase désignée, si l'alinéa en compte au moins deux."""
+    parts_ = sentences(text)
+    rank = ORDINALS.get(ordinal)
+    if rank is None or rank >= len(parts_) or len(parts_) < 2:
+        return None
+    del parts_[rank]
+    return join(*parts_)
+
+
+def complete(text: str, instruction: str, words: str) -> str | None:
+    """Complète l'alinéa par une phrase, ou par des mots placés avant sa ponctuation finale."""
+    if "phrase" in instruction:
+        return join(text, words if words[-1:] in ".;:!?" else words + ".")
+    tail = re.search(r"[.;:]$", text)
+    return join(text[: tail.start()], words, tail[0]) if tail else join(text, words)
+
+
 def apply_words(text: str, instruction: str, cited: list[str]) -> str | None:
     """L'alinéa modifié par une opération sur des mots ou des phrases, ou None si elle n'est pas
-    reconnue ou ne s'applique pas."""
+    reconnue ou ne s'applique pas. La première formule reconnue décide, dans cet ordre."""
     first = cited[0] if cited else ""
-    if re.search(r"substituer|subsister", instruction) and len(cited) >= 2:
-        old, new = cited[0], cited[1]
-        if old not in text:
-            return None
-        if re.search(r"(deux|trois|toutes les) occurrences", instruction):
-            return join(text.replace(old, new))
-        occurrence = re.search(r"(\w+) occurrence", instruction)
-        rank = ORDINALS.get(occurrence[1], 0) if occurrence else 0
-        positions = [m.start() for m in re.finditer(re.escape(old), text)]
-        if rank >= len(positions):
-            return None
-        at = positions[rank]
-        return join(text[:at], new, text[at + len(old) :])
+    single, pair = len(cited) == 1, len(cited) >= 2
+    if pair and re.search(r"substituer|subsister", instruction):
+        return substitute(text, instruction, cited[0], cited[1])
     if "rédiger ainsi la fin" in instruction or "supprimer la fin" in instruction:
-        if not first or first not in text:
-            return None
-        end = text.index(first) + len(first)
-        return join(text[:end], cited[1] if len(cited) >= 2 else "") + (
-            "" if len(cited) >= 2 else "."
-        )
-    if "insérer" in instruction and "phrase" in instruction and len(cited) == 1:
-        ordinal = re.search(r"après la (\w+) phrase", instruction)
-        parts_ = sentences(text)
-        rank = ORDINALS.get(ordinal[1], 0) if ordinal else -1
-        if not ordinal or rank >= len(parts_):
-            return None
-        parts_.insert(rank + 1 if rank >= 0 else len(parts_), first)
-        return join(*parts_)
-    if re.match(r"au début de (l'alinéa|la)", instruction) and len(cited) == 1:
+        return rewrite_end(text, cited)
+    if single and "insérer" in instruction and "phrase" in instruction:
+        return insert_sentence(text, instruction, first)
+    if single and re.match(r"au début de (l'alinéa|la)", instruction):
         return join(first, text)
-    if "insérer" in instruction and len(cited) >= 2:
-        anchor, inserted = cited[0], cited[1]
-        if anchor not in text:
-            return None
-        at = text.index(anchor)
-        if re.search(r"\bavant\b", instruction.split("insérer")[0]):
-            return join(text[:at], inserted, text[at:])
-        return join(text[: at + len(anchor)], inserted, text[at + len(anchor) :])
-    if re.search(
-        r"supprimer (les|le|la|l')? ?(mots?|références?|signe|nombre|année|date)", instruction
-    ):
-        if not first or first not in text:
-            return None
-        at = text.index(first)
-        return join(text[:at], text[at + len(first) :])
+    if pair and "insérer" in instruction:
+        return insert_words(text, instruction, cited[0], cited[1])
+    if re.search(DELETE_WORDS, instruction):
+        return delete_words(text, first)
     if match := re.search(r"supprimer (?:la|les) (\w+) phrases?", instruction):
-        parts_ = sentences(text)
-        rank = ORDINALS.get(match[1])
-        if rank is None or rank >= len(parts_) or len(parts_) < 2:
-            return None
-        del parts_[rank]
-        return join(*parts_)
-    if instruction.startswith("compléter") and len(cited) == 1:
-        if "phrase" in instruction:
-            sentence = first if first[-1:] in ".;:!?" else first + "."
-            return join(text, sentence)
-        tail = re.search(r"[.;:]$", text)
-        return join(text[: tail.start()], first, tail[0]) if tail else join(text, first)
+        return delete_sentence(text, match[1])
+    if single and instruction.startswith("compléter"):
+        return complete(text, instruction, first)
     return None
 
 
@@ -270,6 +306,50 @@ def dispositifs(amendements: list[dict]) -> dict[str, list[str]]:
     return result
 
 
+def apply_amendment(article: Article, lines: list[str]) -> None:
+    """Applique à l'article le dispositif d'un amendement qui le vise : suppression, réécriture
+    entière, ou parties appliquées une à une."""
+    if DELETE.match(lines[0]) and len(lines) == 1:
+        article.slots, article.deleted = [], True
+    elif REWRITE.match(lines[0]) and len(lines) > 1:
+        article.slots = [Slot(line) for line in cited_lines(lines[1:])]
+        article.deleted = False
+    else:
+        previous = None
+        for part in parts(lines):
+            previous = apply_part(article, part, previous)
+
+
+def render(original: CorpusArticle, article: Article) -> CorpusArticle:
+    """L'article de sortie : supprimé, l'original s'il est inchangé, ou ses nouveaux alinéas."""
+    if article.deleted:
+        return {"numero": original["numero"], "lignes": [], "supprime": True}
+    if article.lines() == [clean(line) for line in original["lignes"]]:
+        return original
+    return {"numero": original["numero"], "lignes": article.lines(), "supprime": False}
+
+
+def assemble(
+    entree: list[CorpusArticle],
+    articles: dict[str, Article],
+    created: dict[str, list[CorpusArticle]],
+) -> list[CorpusArticle]:
+    """Les articles dans l'ordre d'entrée, chaque article additionnel après son voisin, ceux sans
+    voisin à la fin."""
+    result: list[CorpusArticle] = []
+    for original in entree:
+        number = number_key(original["numero"]) if original["numero"] else None
+        article = articles.get(number) if number else None
+        if article is None:
+            result.append(original)
+            continue
+        result.append(render(original, article))
+        result.extend(created.pop(number, []))
+    for orphans in created.values():
+        result.extend(orphans)
+    return result
+
+
 class RegexV1(Algorithm):
     """regex_v0, plus les modifications d'alinéas, de phrases et de mots."""
 
@@ -293,36 +373,9 @@ class RegexV1(Algorithm):
                 if not NOT_AN_ARTICLE.search(lines[0].replace("'", "’")):
                     neighbour = number_key(vise.split("ART. ", 1)[1])
                     created.setdefault(neighbour, []).append({"numero": None, "lignes": lines})
-                continue
-            article = articles.get(number_key(vise.removeprefix("ART. ")))
-            if not vise.startswith("ART. ") or article is None:
-                continue
-            if DELETE.match(lines[0]) and len(lines) == 1:
-                article.slots, article.deleted = [], True
-            elif REWRITE.match(lines[0]) and len(lines) > 1:
-                article.slots = [Slot(line) for line in cited_lines(lines[1:])]
-                article.deleted = False
-            else:
-                previous = None
-                for part in parts(lines):
-                    previous = apply_part(article, part, previous)
+            elif vise.startswith("ART. ") and (
+                article := articles.get(number_key(vise.removeprefix("ART. ")))
+            ):
+                apply_amendment(article, lines)
 
-        result: list[CorpusArticle] = []
-        for original in entree:
-            number = number_key(original["numero"]) if original["numero"] else None
-            article = articles.get(number) if number else None
-            if article is None:
-                result.append(original)
-                continue
-            if article.deleted:
-                result.append({"numero": original["numero"], "lignes": [], "supprime": True})
-            elif article.lines() == [clean(line) for line in original["lignes"]]:
-                result.append(original)
-            else:
-                result.append(
-                    {"numero": original["numero"], "lignes": article.lines(), "supprime": False}
-                )
-            result.extend(created.pop(number, []))
-        for orphans in created.values():
-            result.extend(orphans)
-        return result
+        return assemble(entree, articles, created)
