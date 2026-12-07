@@ -48,23 +48,31 @@ class MeilisearchManager:
         """
         return self.client.get_all_stats()
 
+    def get_status_indexing(self, task_uid: int):
+        return self.client.get_task(task_uid)
+
     def create_index_dossiers(self, index_name: str):
         data = self.data_collector.collect_dossiers()
-        info = self.client.index(index_name).add_documents(data, skip_creation=True)
+        info = self.client.index(index_name).add_documents(data, primary_key="uid")
+        print(info)
 
     def create_index_articles(self, index_name: str):
         data = self.data_collector.collect_articles()
-        info = self.client.index(index_name).add_documents(data, skip_creation=True)
+        info = self.client.index(index_name).add_documents(data, primary_key="id")
+        print(info)
 
     def create_index_amendements(self, index_name: str):
         data = self.data_collector.collect_amendements()
-        info = self.client.index(index_name).add_documents(data, skip_creation=True)
+        info = self.client.index(index_name).add_documents(data)
+        print(info)
 
 
 if __name__ == "__main__":
     from backend.search.data_collector import DataCollectorDuckDb
-    DB_PATH = "/home/mathieu/data_for_good/dfg-lab/dw/data/clair_dw_model_zstd.duckdb"
+
+    DB_PATH = "/home/mathieu/dfg_2026/dfg-lab/clair_dw_model_zstd.duckdb"
     db_collector = DataCollectorDuckDb(db_path=DB_PATH)
     task = TaskSelection.INDEX
     manager = MeilisearchManager(task, db_collector)
-    print(manager.get_status())
+    manager.create_index_dossiers("new_dossier2")
+    # print(manager.get_status())

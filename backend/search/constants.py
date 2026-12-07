@@ -3,14 +3,22 @@ DOSSIERS_COLS = [
     "procedure",
     "titre",
     "statut",
-    "denouement",
-    "date_depot",
-    "date_denouement",
+    # "denouement",
+    # "date_depot",
+    # "date_denouement",
 ]
 
-ARTICLES_COLS = ["numero", "libele", "contenu"]
+ARTICLES_COLS = ["id", "numero", "libele", "contenu"]
 
-AMENDEMENTS_COLS = ["uid", "texte", "dispositif", "expose_sommaire", "date_depot", "date_creation"]
+AMENDEMENTS_COLS = [
+    "id",
+    "uid",
+    "texte",
+    "dispositif",
+    "expose_sommaire",
+    "date_depot",
+    "date_creation",
+]
 
 
 DOSSIERS_TABLE = "dossiers"
