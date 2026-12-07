@@ -38,7 +38,6 @@ def positions(alineas: tuple[int, ...], size: int) -> list[int]:
 
 
 def rewrite(article: Article, texts: dict[int, str | None]) -> Article:
-    """Change le texte des lignes désignées par leur clé."""
     return tuple(
         replace(line, text=texts[line.key]) if line.key in texts else line for line in article
     )
@@ -68,12 +67,13 @@ class WordAction:
         return size
 
     def edit(self, text: str) -> str:
-        """L'alinéa modifié."""
         start, end = bounds(text)
+
         if self.sentence is not None:
             if (sentence := pick(sentences(text), self.sentence)) is None:
                 raise Refusal(Reason.OUT_OF_RANGE)
             start, end = max(start, sentence[0]), min(end, sentence[1])
+
         match = None
         if self.anchor is not None:
             # Hors phrase désignée, l'ancre se cherche dans tout l'alinéa, guillemets compris.
@@ -83,14 +83,17 @@ class WordAction:
                 raise Refusal(Reason.QUOTE_MULTIPLE)
             if (match := pick(found, self.rank or 1)) is None:
                 raise Refusal(Reason.QUOTE_MISSING)
+
         span = self.span(text, match, start, end)
         if span == (start, start) and self.new.endswith(","):
             text = text[:start] + re.sub(HEAD_WORD, lambda m: m[0].lower(), text[start:])
+
         return splice(text, *span, self.new)
 
     def apply(self, article: Article) -> Article:
         lines = originals(article)
         numbers = positions(self.alineas, len(lines))
+
         if not numbers:
             if self.sentence is not None and len(lines) > 1:
                 raise Refusal(Reason.OUT_OF_RANGE)
@@ -105,6 +108,7 @@ class WordAction:
                 ]
                 if len(numbers) != 1:
                     raise Refusal(Reason.QUOTE_MULTIPLE if numbers else Reason.QUOTE_MISSING)
+
         # Plusieurs alinéas désignés : la modification doit réussir dans chacun.
         changed = {}
         for number in numbers:
@@ -112,6 +116,7 @@ class WordAction:
             if line.text is None:
                 raise Refusal(Reason.TARGET_GONE)
             changed[line.key] = self.edit(line.text)
+
         return rewrite(article, changed)
 
 
@@ -138,6 +143,7 @@ class Insert(WordAction):
         else:
             points = {"before": start, "start": start, "after": end}
             point = points[self.side] if self.side in points else inner_end(text, start, end)
+
         return point, point
 
 
@@ -149,9 +155,11 @@ class ReplaceTail(WordAction):
         assert found  # une fin se désigne toujours par une ancre
         last = found[1]
         inner = inner_end(text, start, end)
+
         # La fin d'un passage cité s'arrête au » qui le ferme.
         if (stop := closing_quote(text, last)) is not None:
             end, inner = stop, inner_end(text, 0, len(text[:stop].rstrip()))
+
         return last, end if self.new else inner
 
 
@@ -166,9 +174,11 @@ class InsertLines:
     def apply(self, article: Article) -> Article:
         size = len(originals(article))
         numbers = positions(self.alineas, size)
+
         if len(numbers) > 1:
             raise Refusal(Reason.INCONSISTENT)
         numbers = numbers or list(range(1, size + 1))
+
         if self.side in ("before", "start"):
             return insert(article, (numbers[0], BEFORE), self.lines)
         return insert(article, (numbers[-1], AFTER), self.lines)
@@ -184,12 +194,15 @@ class ReplaceLines:
     def apply(self, article: Article) -> Article:
         targets = originals(article)
         numbers = positions(self.alineas, len(targets))
+
         if self.lines and numbers and numbers != list(range(numbers[0], numbers[-1] + 1)):
             raise Refusal(Reason.INCONSISTENT)
         if self.lines and any(targets[n - 1].text is None for n in numbers):
             raise Refusal(Reason.TARGET_GONE)
+
         # Sans numéro, les ajouts précédents disparaissent aussi.
         gone = [targets[n - 1] for n in numbers] if numbers else article
         article = rewrite(article, {line.key: None for line in gone})
+
         # Le nouveau texte n'est plus modifiable : ce n'est pas un alinéa d'origine.
         return insert(article, (numbers[0] if numbers else 1, AFTER), self.lines, first=True)

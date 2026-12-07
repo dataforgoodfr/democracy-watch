@@ -17,8 +17,6 @@ BEFORE, SELF, AFTER = 0, 1, 2
 
 @dataclass(frozen=True)
 class Line:
-    """Une ligne d'article."""
-
     key: int  # identifiant dans l'article, jamais réutilisé
     slot: tuple[int, int]  # (alinéa d'origine, BEFORE, SELF ou AFTER)
     text: str | None  # None : retirée
@@ -37,6 +35,7 @@ def insert(article: Article, slot: tuple[int, int], texts, first: bool = False) 
     bisect = bisect_left if first else bisect_right
     index = bisect(article, slot, key=lambda line: line.slot)
     added = tuple(Line(len(article) + rank, slot, text) for rank, text in enumerate(texts))
+
     return article[:index] + added + article[index:]
 
 
@@ -72,8 +71,6 @@ class Action(Protocol):
 
 @dataclass(frozen=True)
 class Amendment:
-    """Un amendement, tel que le moteur le lit."""
-
     uid: str
     label: str  # « ART. 2 », « APRÈS ART. 5 », en majuscules
     lines: tuple[str, ...]  # le dispositif, un paragraphe par ligne
@@ -99,6 +96,7 @@ class Row:
     def segments(self) -> list[tuple[str, str]]:
         """La différence mot à mot : « = » gardé, « - » retiré, « + » ajouté."""
         old, new = tokens(self.before), tokens(self.after)
+
         segments = []
         for tag, i, j, k, m in SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
             if tag == "equal":
@@ -108,6 +106,7 @@ class Row:
                 segments.append(("-", "".join(old[i:j])))
             if k < m:
                 segments.append(("+", "".join(new[k:m])))
+
         return segments
 
 
@@ -126,6 +125,7 @@ class Patch:
 def diff(old: Article, new: Article) -> tuple[Row, ...]:
     """Compare deux états d'un même article, `new` étant issu de `old`."""
     previous = {line.key: line.text for line in old}
+
     return tuple(
         Row(line.slot[0] if line.slot[1] == SELF else None, previous.get(line.key), line.text)
         for line in new

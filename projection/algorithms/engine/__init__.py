@@ -19,7 +19,6 @@ from projection.eval.formats import CorpusArticle
 
 
 def to_amendment(data: dict) -> Amendment:
-    """Un amendement des données, au format du moteur."""
     return Amendment(
         uid=data["uid"],
         label=" ".join((data["article_vise"] or "").upper().split()),
@@ -31,12 +30,13 @@ def to_amendment(data: dict) -> Amendment:
 
 
 def render(article: CorpusArticle, projected: Article | None) -> CorpusArticle:
-    """L'article projeté, ou l'article d'origine s'il n'a pas changé."""
     if projected is None:
         return article
+
     lines = [line.text for line in projected if line.text]
     if lines == article["lignes"]:
         return article
+
     return {"numero": article["numero"], "lignes": lines, "supprime": not lines}
 
 
@@ -48,9 +48,11 @@ class Engine(Algorithm):
     def predict(self, entree: list[CorpusArticle], amendements: list[dict]) -> list[CorpusArticle]:
         texts = {a["numero"]: a["lignes"] for a in entree if a["numero"]}
         projection = replay(texts, map(to_amendment, amendements))
+
         created: list[CorpusArticle] = [
             {"numero": None, "lignes": [r.after for r in p.rows if r.after], "supprime": False}
             for p in projection.patches
             if p.article is None and p.rows
         ]
+
         return [render(a, projection.articles.get(a["numero"] or "")) for a in entree] + created
