@@ -1,23 +1,28 @@
-"""Lecture du dispositif d'un amendement : des paragraphes HTML aux instructions.
+"""Lecture du dispositif d'un amendement : des paragraphes HTML aux actions.
 
 Une formulation doit être reconnue en entier (fullmatch) : au moindre doute, on rend None.
 """
 
 import html
 import re
-from typing import NamedTuple
 
+from projection.algorithms.engine.actions import (
+    Insert,
+    InsertLines,
+    Replace,
+    ReplaceLines,
+    ReplaceTail,
+)
+from projection.algorithms.engine.domain import Action
 
-class Instruction(NamedTuple):
-    """Une modification demandée par un amendement."""
-
-    alineas: tuple[int, ...]  # numéros d'origine (négatifs depuis la fin) ; vide : tout l'article
-    sentence: int | None  # rang de la phrase visée
-    anchor: str | None  # mots cités qui situent la modification
-    rank: int | None  # occurrence de l'ancre
-    side: str  # at, before, after, tail (la fin après l'ancre), start, end
-    new: str | tuple[str, ...]  # des mots, ou des alinéas entiers
-
+# Début d'un dispositif qui modifie le texte au lieu d'ajouter un article.
+INSTRUCTION = (
+    r"(Supprimer|Substituer|Rédiger|Compléter|Rétablir|Insérer (la|une) division"
+    r"|(Chapitre|Titre|Section|CHAPITRE|TITRE|SECTION)\b"
+    r"|Au titre (du (chapitre|titre)|de la section|[IVXL]+( bis)?,)"
+    r"|À la [\w-]+ phrase( de l['’]alinéa \d+)?,"
+    r"|(À|Après|Au début de|À la fin de) l['’](alinéa|intitulé))"
+)
 
 RANKS = {
     "premier": 1,
@@ -103,7 +108,7 @@ def hide_quotes(line: str) -> tuple[str, list[str]] | None:
 def simplify(text: str, number: str) -> str:
     """Met une instruction sous la forme attendue par les motifs."""
     text = " ".join(text.replace("’", "'").split()).rstrip(" .;:").lower()
-    text = text.removeprefix("en conséquence, ")
+    text = re.sub(r"^en conséquence,? ", "", text)
     for short, long in (("aux", "à les"), ("au", "à le"), ("des", "de les"), ("du", "de le")):
         text = re.sub(rf"\b{short}\b", long, text)
     # Seul l'article visé peut être désigné par son numéro.
@@ -135,7 +140,16 @@ def split_location(text: str) -> tuple[re.Match, str, str]:
     return location, (location["edge"] or "").removesuffix(" de"), text[location.end() :]
 
 
-def read_words(unit: str, number: str) -> Instruction | None:
+def word_action(alineas, sentence, anchor, rank, side, new: str) -> Action:
+    """L'action sur des mots ; side : at, tail (la fin après l'ancre), before, after, start, end."""
+    if side == "at":
+        return Replace(alineas, sentence, anchor, rank, new)
+    if side == "tail":
+        return ReplaceTail(alineas, sentence, anchor, rank, new)
+    return Insert(alineas, sentence, anchor, rank, new, side)
+
+
+def read_words(unit: str, number: str) -> Action | None:
     """Une instruction dont tout le texte nouveau est cité dans la phrase."""
     hidden = hide_quotes(unit)
     if not hidden:
@@ -146,9 +160,12 @@ def read_words(unit: str, number: str) -> Instruction | None:
     def match(pattern: str) -> re.Match | None:
         return re.fullmatch(pattern, action)
 
-    def build(found: re.Match, side: str, new, anchor: str | None = None) -> Instruction:
+    def build(found: re.Match, side: str, new, anchor: str | None = None) -> Action:
+        alineas, sentence = target(location, found)
+        if isinstance(new, tuple):
+            return ReplaceLines(alineas, new)
         rank = RANKS.get(found.groupdict().get("rank") or "")
-        return Instruction(*target(location, found), anchor, rank, side, new)
+        return word_action(alineas, sentence, anchor, rank, side, new)
 
     if m := match(rf"(?:substituer|remplacer) {RANK}{WORDS},? (?:par )?{WORDS}"):
         return build(m, "at", quotes[1], quotes[0])
@@ -181,7 +198,7 @@ def read_words(unit: str, number: str) -> Instruction | None:
     return None
 
 
-def read_block(head: str, body: list[str], number: str) -> Instruction | None:
+def read_block(head: str, body: list[str], number: str) -> Action | None:
     """Une instruction suivie d'alinéas entiers, chacun ouvert par un guillemet."""
     if not body or not all(line.startswith("«") for line in body):
         return None
@@ -199,10 +216,12 @@ def read_block(head: str, body: list[str], number: str) -> Instruction | None:
             named = location["where"] or found.groupdict().get("where")
             if sentence or not (named or edge == "à la fin"):
                 return None
-            return Instruction(alineas, None, None, None, side, tuple(new))
+            if side == "at":
+                return ReplaceLines(alineas, tuple(new))
+            return InsertLines(alineas, side, tuple(new))
     return None
 
 
-def read(unit: list[str], number: str) -> Instruction | None:
+def read(unit: list[str], number: str) -> Action | None:
     """Lit une instruction visant l'article `number` ; None si elle n'est pas comprise."""
     return read_words(" ".join(unit), number) or read_block(unit[0], unit[1:], number)

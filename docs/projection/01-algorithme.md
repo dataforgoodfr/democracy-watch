@@ -42,6 +42,9 @@ aucun article n'est créé.
 - Un article supprimé reste dans la liste, vide et marqué `supprime`.
 - Les articles nouveaux sont à la fin, sans numéro.
 
+`replay` rend en plus un [patch](05-architecture.md#le-patch) par amendement adopté : son diff, ou la
+raison de son refus. Les doublons n'en ont pas.
+
 ## La limite à connaître
 
 Le moteur n'applique pas les **sous-amendements**. Quand un amendement a été sous-amendé :

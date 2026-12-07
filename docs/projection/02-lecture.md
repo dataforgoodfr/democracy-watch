@@ -8,7 +8,7 @@ Code : [`reading.py`](../../projection/algorithms/engine/reading.py).
 flowchart LR
     H(["Dispositif HTML"]) --> L["Une ligne<br/>par paragraphe"]
     L --> U["Découpage en<br/>instructions"]
-    U --> I(["Une Instruction,<br/>ou rien"])
+    U --> I(["Une action,<br/>ou rien"])
 ```
 
 Une formule doit être reconnue **en entier**. Un mot de trop, et elle est refusée.

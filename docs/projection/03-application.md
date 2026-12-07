@@ -2,22 +2,23 @@
 
 [← La lecture](02-lecture.md) · [Sommaire](README.md) · [Les données →](04-classes.md)
 
-Code : [`__init__.py`](../../projection/algorithms/engine/__init__.py).
+Code : [`actions.py`](../../projection/algorithms/engine/actions.py) et
+[`writing.py`](../../projection/algorithms/engine/writing.py).
 
 ## Garder les bons numéros
 
-Les amendements citent les alinéas du texte **de départ**. Le moteur range donc chaque alinéa
-d'origine dans une case, qui ne bouge jamais.
+Les amendements citent les alinéas du texte **de départ**. Chaque ligne garde donc le numéro de
+l'alinéa d'origine auquel elle se rattache (`slot`).
 
 ```mermaid
 flowchart LR
-    subgraph C["Case de l'alinéa 2"]
+    subgraph C["Autour de l'alinéa 2"]
         direction TB
         B["ajouts avant"] ~~~ T["texte actuel"] ~~~ A["ajouts après"]
     end
 ```
 
-Insérer ou supprimer ne change pas le numéro des cases. « L'alinéa 3 » reste l'alinéa 3.
+Insérer ou supprimer ne change aucun numéro. « L'alinéa 3 » reste l'alinéa 3.
 
 ## Ce qu'on ne peut plus modifier
 
