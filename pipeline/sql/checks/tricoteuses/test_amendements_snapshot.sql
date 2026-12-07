@@ -45,9 +45,9 @@ WHERE NOT COALESCE(n = 7 AND premier = 'PA267763' AND dernier = 'PA720960', FALS
 -- 2. Statuts hors séance : irrecevable (cavalier) et retiré avant publication.
 SELECT error('FAIL [amendements.snapshot_statuts]: statut inattendu pour ' || uid)
 FROM amendements
-WHERE (uid = 'AMANR5L17PO838901BTC2984P0D1N000292'
+WHERE (uid = 'AMANR5L17PO838901BTC0475P0D1N000013'
        AND NOT COALESCE(statut = 'traite' AND denouement = 'irrecevable' AND motif_denouement = 'cavalier_45', FALSE))
-   OR (uid = 'AMANR5L17PO419604B0118P0D1N000958'
+   OR (uid = 'AMANR5L17PO419604B0324P2D1N000004'
        AND NOT COALESCE(statut = 'traite' AND denouement = 'retire' AND motif_denouement = 'retire_avant_publication', FALSE));
 
 -- 3. Amendement du Gouvernement : auteur institutionnel, sans député ni groupe.
@@ -70,8 +70,8 @@ WHERE (uid = 'AMANR5L17PO59048B0324P1D1N000684'
 SELECT error('FAIL [amendements.snapshot_presence]: ' || (6 - n) || ' uid de référence absent(s)')
 FROM (
     SELECT COUNT(*) AS n FROM amendements
-    WHERE uid IN ('AMANR5L17PO838901B3210P1D1N003220', 'AMANR5L17PO838901BTC2984P0D1N000292',
-                  'AMANR5L17PO419604B0118P0D1N000958', 'AMANR5L17PO838901B0324P2D1N001311',
+    WHERE uid IN ('AMANR5L17PO838901B3210P1D1N003220', 'AMANR5L17PO838901BTC0475P0D1N000013',
+                  'AMANR5L17PO419604B0324P2D1N000004', 'AMANR5L17PO838901B0324P2D1N001311',
                   'AMANR5L17PO59048B0324P1D1N000684', 'AMANR5L17PO420120B1907P0D1N000806')
 ) t
 WHERE n != 6;

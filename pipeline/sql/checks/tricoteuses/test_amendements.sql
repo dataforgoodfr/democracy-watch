@@ -2,22 +2,24 @@
 -- Tests SQL CI (DuckDB) pour les tables `amendements`, `amendement_contenus`
 -- et `amendement_cosignataires`
 -- =============================================================================
--- Périmètre  : 17e législature. Invariants valables sur toute version de canutes.
+-- Périmètre  : celui de `amendements.sql` (textes du périmètre de `textes`, 17e législature).
+--              Invariants valables sur toute version de canutes.
 --              Les vérifications figées sur l'extrait du 2026-11-20 sont dans
 --              `pipeline/sql/checks/tricoteuses/test_amendements_snapshot.sql`.
--- Prérequis  : exécuter `pipeline/sql/adapters/tricoteuses/amendements.sql` dans la même session DuckDB.
+-- Prérequis  : exécuter `pipeline/sql/adapters/tricoteuses/amendements.sql` dans la même session DuckDB
+--              (les contrôles 1 et 10 lisent ses tables temporaires `source_*`).
 -- Convention : chaque assertion lève `error(...)` si une ligne viole la règle,
 --              et la dernière requête renvoie un résumé `PASS` si tout réussit.
 -- =============================================================================
 
--- 1. Grain : un uid par ligne, tous les amendements L17 présents, une ligne de contenu par amendement.
+-- 1. Grain : un uid par ligne, tous les amendements du périmètre présents, une ligne de contenu par amendement.
 SELECT error('FAIL [amendements.grain]: COUNT(*)=' || cnt || ' vs DISTINCT uid=' || dist_cnt
              || ' vs source=' || expected_cnt || ' vs contenus=' || contenus_cnt)
 FROM (
     SELECT
         COUNT(*) AS cnt,
         COUNT(DISTINCT uid) AS dist_cnt,
-        (SELECT COUNT(*) FROM assemblee.amendements WHERE legislature = 17) AS expected_cnt,
+        (SELECT COUNT(*) FROM source_amendements) AS expected_cnt,
         (SELECT COUNT(DISTINCT amendement_uid) FROM amendement_contenus) AS contenus_cnt
     FROM amendements
 ) t
@@ -78,11 +80,14 @@ LEFT JOIN amendements p ON p.uid = a.parent_uid
 WHERE a.parent_uid IS NOT NULL AND p.uid IS NULL
 LIMIT 1;
 
--- 7. Texte propre : plus de balises HTML ni d'entités numériques ou d'espaces insécables encodés.
-SELECT error('FAIL [amendement_contenus.html]: HTML résiduel pour ' || amendement_uid)
+-- 7. Texte propre : plus de balises HTML ni d'entités (numériques ou nommées) encodées.
+--    Une entité nommée signalée ici est à ajouter à `decode_entites_nommees`.
+SELECT error('FAIL [amendement_contenus.html]: HTML résiduel pour ' || amendement_uid || ' : '
+             || regexp_extract(COALESCE(dispositif, '') || ' ' || COALESCE(expose_sommaire, ''),
+                               '</?[a-zA-Z][^<>]*>|&#[0-9xX][0-9a-fA-F]*;?|&[a-zA-Z]+;'))
 FROM amendement_contenus
 WHERE regexp_matches(COALESCE(dispositif, '') || ' ' || COALESCE(expose_sommaire, ''),
-                     '</?[a-zA-Z][^<>]*>|&#[0-9xX]|&nbsp;')
+                     '</?[a-zA-Z][^<>]*>|&#[0-9xX]|&[a-zA-Z]+;')
 LIMIT 1;
 
 -- 8. Discussions : une position si et seulement si un groupe, et des positions connues.
@@ -110,6 +115,14 @@ FROM (
     GROUP BY c.amendement_uid
 ) t
 WHERE n != n_dist OR rang_min != 1 OR rang_max != n OR n_rangs != n OR contient_auteur
+LIMIT 1;
+
+-- 10. Périmètre de `textes` : chaque amendement porte sur un texte du périmètre
+--     et a un dossier (INNER JOIN dans l'adaptateur).
+SELECT error('FAIL [amendements.perimetre]: texte hors périmètre ou dossier absent pour ' || a.uid)
+FROM amendements a
+LEFT JOIN source_textes t ON t.uid = a.texte_uid
+WHERE t.uid IS NULL OR a.dossier_uid IS NULL OR a.dossier_uid != t.dossier_uid
 LIMIT 1;
 
 -- Résumé

@@ -1,7 +1,10 @@
 -- =============================================================================
 -- Tables : `amendements`, `amendement_contenus`, `amendement_cosignataires` (SQL DuckDB)
 -- =============================================================================
--- Périmètre : amendements de la 17e législature (`assemblee.amendements.legislature = 17`).
+-- Périmètre : amendements de la 17e législature portant sur un texte du périmètre
+--   de `textes` : document `PRJL`/`PION` de l'AN (hors `TAP`) rattaché à un dossier
+--   lancé à l'AN (1er acte `AN%`). Les amendements sur les dossiers lancés au Sénat
+--   et sur les propositions de résolution sont écartés pour l'instant.
 -- Grain :
 --   - `amendements`               : 1 ligne par amendement (uid)
 --   - `amendement_contenus`       : 1 ligne par amendement (dispositif, exposé, discussions)
@@ -9,6 +12,7 @@
 -- Sources :
 --   - `assemblee.amendements` : JSON de l'AN (colonne `data`)
 --   - `assemblee.documents`   : rattachement du texte amendé à son dossier
+--   - `assemblee.dossiers`    : périmètre (dossiers lancés à l'AN)
 -- Prérequis : la table `denouement_libelles` (statuts), créée par
 --   `pipeline/sql/model/legal/denouement_libelles.sql` dans la même base.
 -- Choix (version simple, à reprendre lors du passage au modèle interne) :
@@ -24,30 +28,58 @@
 -- 1. NETTOYAGE DU TEXTE (le JSON de l'AN contient du HTML)
 -- -----------------------------------------------------------------------------
 
+-- Code d'une entité numérique en début de morceau (`x00E8;...`, `233;...`),
+-- NULL s'il est mal formé ou n'est pas un caractère valide (0, demi-codets
+-- D800-DFFF, au-delà de 10FFFF) : `chr()` planterait dessus.
+CREATE OR REPLACE MACRO code_entite_brut(p) AS
+    CASE
+        WHEN regexp_matches(p, '^[xX][0-9a-fA-F]{1,6};')
+            THEN TRY_CAST('0x' || regexp_extract(p, '^[xX]([0-9a-fA-F]+)', 1) AS INTEGER)
+        WHEN regexp_matches(p, '^[0-9]{1,7};')
+            THEN TRY_CAST(regexp_extract(p, '^([0-9]+)', 1) AS INTEGER)
+    END;
+
+CREATE OR REPLACE MACRO code_entite(p) AS
+    CASE WHEN code_entite_brut(p) BETWEEN 1 AND 1114111
+          AND code_entite_brut(p) NOT BETWEEN 55296 AND 57343
+         THEN code_entite_brut(p) END;
+
 -- Décode les entités numériques (`&#x00E8;`, `&#233;`). On découpe sur `&#` :
--- chaque morceau après le premier commence par le code de l'entité.
+-- chaque morceau après le premier commence par le code de l'entité. Une
+-- entité invalide est laissée telle quelle.
 CREATE OR REPLACE MACRO decode_entites_numeriques(s) AS
     array_to_string(list_transform(string_split(s, '&#'), lambda p, i:
         CASE
             WHEN i = 1 THEN p
-            WHEN regexp_matches(p, '^[xX][0-9a-fA-F]{1,6};')
-                THEN chr(('0x' || regexp_extract(p, '^[xX]([0-9a-fA-F]+)', 1))::INTEGER) || p[strpos(p, ';') + 1:]
-            WHEN regexp_matches(p, '^[0-9]{1,7};')
-                THEN chr(regexp_extract(p, '^([0-9]+)', 1)::INTEGER) || p[strpos(p, ';') + 1:]
+            WHEN code_entite(p) IS NOT NULL
+                THEN chr(code_entite(p)) || p[strpos(p, ';') + 1:]
             ELSE '&#' || p
         END), '');
+
+-- Décode les entités nommées les plus courantes en français. L'extrait du
+-- 2026-11-20 n'en contient aucune, mais rien ne garantit qu'il en sera
+-- toujours ainsi : le contrôle 7 signale celles qui resteraient.
+CREATE OR REPLACE MACRO decode_entites_nommees(s) AS
+    replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(
+    replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(
+        s,
+        '&eacute;', 'é'), '&egrave;', 'è'), '&ecirc;', 'ê'), '&agrave;', 'à'), '&acirc;', 'â'),
+        '&ccedil;', 'ç'), '&ocirc;', 'ô'), '&icirc;', 'î'), '&ucirc;', 'û'), '&Eacute;', 'É'),
+        '&rsquo;', '’'), '&lsquo;', '‘'), '&laquo;', '«'), '&raquo;', '»'), '&hellip;', '…'),
+        '&ndash;', '–'), '&mdash;', '—'), '&euro;', '€'), '&deg;', '°'), '&oelig;', 'œ');
 
 -- Retire les balises : fins de paragraphe, de ligne et de liste en retours à
 -- la ligne, fins de cellule en espaces, les autres sans rien (`I<sup>er</sup>`
 -- donne `Ier`). `&amp;`, `&lt;` et `&gt;` sont décodés avant : une partie des
--- amendements est encodée deux ou trois fois (`&amp;nbsp;`, `&lt;p&gt;`,
--- `R&amp;amp;D`). Le motif de balise exige une lettre après `<`, pour garder
+-- amendements est encodée plusieurs fois, jusqu'à quatre (`&amp;nbsp;`,
+-- `&lt;p&gt;`, `Defence &amp;amp;amp;amp; Space`), d'où `&(amp;)+` -> `&`.
+-- Le motif de balise exige une lettre après `<`, pour garder
 -- un « < » écrit dans le texte (« < 2 000 km »).
 CREATE OR REPLACE MACRO retire_balises(html) AS
     regexp_replace(
         regexp_replace(
             regexp_replace(
-                replace(replace(replace(replace(html, '&amp;amp;', '&'), '&amp;', '&'), '&lt;', '<'), '&gt;', '>'),
+                replace(replace(regexp_replace(html, '&(amp;)+', '&', 'g'), '&lt;', '<'), '&gt;', '>'),
                 '</p>|<br\s*/?>|</tr>|</li>|</div>', chr(10), 'gi'),
             '</t[dh]>', ' ', 'gi'),
         '</?[a-zA-Z][^<>]*>', '', 'g');
@@ -60,7 +92,7 @@ CREATE OR REPLACE MACRO texte_propre(html) AS
             regexp_replace(                                  -- espaces en bord de ligne
                 regexp_replace(                              -- suites d'espaces -> 1 espace
                     replace(replace(replace(
-                        decode_entites_numeriques(retire_balises(html)),
+                        decode_entites_nommees(decode_entites_numeriques(retire_balises(html))),
                         '&nbsp;', ' '), '&quot;', '"'), '&apos;', ''''),
                     '[ \t' || chr(160) || chr(8239) || ']+', ' ', 'g'),
                 ' ?' || chr(10) || ' ?', chr(10), 'g'),
@@ -69,13 +101,31 @@ CREATE OR REPLACE MACRO texte_propre(html) AS
 
 
 -- -----------------------------------------------------------------------------
--- 2. SOURCE
+-- 2. SOURCES
 -- -----------------------------------------------------------------------------
 
+-- Textes amendables du périmètre, mêmes filtres que `textes.sql`.
+-- Grain : 1 ligne par document (uid)
+CREATE OR REPLACE TEMP TABLE source_textes AS
+SELECT
+    doc.uid,
+    json_extract_string(doc.data, '$.dossierRef') AS dossier_uid
+FROM assemblee.documents doc
+INNER JOIN assemblee.dossiers dos
+    ON dos.uid = json_extract_string(doc.data, '$.dossierRef')
+WHERE json_extract_string(doc.data, '$.classification.type.code') IN ('PRJL', 'PION') -- projets et propositions de loi
+  AND substr(doc.uid, 5, 2) = 'AN'                                                   -- textes de l'AN
+  AND doc.uid NOT ILIKE '%TAP%'                                                      -- hors textes adoptés provisoires
+  AND dos.legislature = 17
+  AND json_extract_string(dos.data, '$.actesLegislatifs[0].codeActe') ILIKE 'AN%';   -- dossiers lancés à l'AN
+
+-- Amendements sources. L'INNER JOIN sur `source_textes` applique le périmètre.
+-- Grain : 1 ligne par amendement (uid)
 CREATE OR REPLACE TEMP TABLE source_amendements AS
 SELECT
-    uid,
-    data,
+    am.uid,
+    am.data,
+    t.dossier_uid,
     json_extract_string(data, '$.identification.numeroLong') AS numero,
     TRY_CAST(json_extract_string(data, '$.identification.numeroOrdreDepot') AS INTEGER) AS numero_ordre,
     json_extract_string(data, '$.texteLegislatifRef') AS texte_uid,
@@ -97,8 +147,10 @@ SELECT
         json_extract_string(data, '$.signataires.auteur.auteurRapporteurOrganeRef')
     ) AS auteur_organe_uid,
     json_extract_string(data, '$.signataires.auteur.groupePolitiqueRef') AS groupe_uid
-FROM assemblee.amendements
-WHERE legislature = 17;
+FROM assemblee.amendements am
+INNER JOIN source_textes t
+    ON t.uid = json_extract_string(am.data, '$.texteLegislatifRef')
+WHERE am.legislature = 17;
 
 
 -- -----------------------------------------------------------------------------
@@ -111,8 +163,8 @@ SELECT
     a.numero,
     a.numero_ordre,
     a.texte_uid,
-    json_extract_string(doc.data, '$.dossierRef') AS dossier_uid,
-    regexp_extract(a.uid, 'PO[0-9]+') AS organe_examen_uid,
+    a.dossier_uid,
+    nullif(regexp_extract(a.uid, 'PO[0-9]+'), '') AS organe_examen_uid,
     a.parent_uid,
     a.date_depot,
     a.article_vise,
@@ -127,8 +179,6 @@ SELECT
     CASE WHEN c.statut = 'traite' THEN a.date_sort END AS date_denouement,
     'canutes' AS source
 FROM source_amendements a
-LEFT JOIN assemblee.documents doc
-    ON doc.uid = a.texte_uid
 -- Un libellé absent de denouement_libelles laisse statut NULL : les contrôles le refusent.
 LEFT JOIN denouement_libelles c
     ON c.chambre = 'assemblee'
@@ -178,13 +228,13 @@ ORDER BY amendement_uid, rang;
 -- extractions JSON directes (chemin visible dans `source_amendements`).
 
 COMMENT ON TABLE amendements IS
-    'Périmètre : 17e législature (assemblee.amendements.legislature = 17). Grain : 1 ligne par amendement (uid). Identifiants AN (PA..., PO...), pas d''id interne.';
+    'Périmètre : 17e législature, amendements sur les textes du périmètre de textes (PRJL/PION de l''AN hors TAP, dossiers lancés à l''AN). Grain : 1 ligne par amendement (uid). Identifiants AN (PA..., PO...), pas d''id interne.';
 
 COMMENT ON COLUMN amendements.dossier_uid IS
-    'Source : assemblee.documents.data ($.dossierRef) du texte amendé (texteLegislatifRef). Signification : dossier législatif. Transformation : LEFT JOIN, NULL si le texte est absent de assemblee.documents.';
+    'Source : assemblee.documents.data ($.dossierRef) du texte amendé (texteLegislatifRef). Signification : dossier législatif. Transformation : INNER JOIN, jamais NULL (périmètre de textes).';
 
 COMMENT ON COLUMN amendements.organe_examen_uid IS
-    'Source : uid de l''amendement. Signification : organe qui examine l''amendement (commission ou séance). Transformation : regexp_extract(uid, ''PO[0-9]+'').';
+    'Source : uid de l''amendement. Signification : organe qui examine l''amendement (commission ou séance). Transformation : nullif(regexp_extract(uid, ''PO[0-9]+''), ''''). L''uid est cohérent avec identification.prefixeOrganeExamen ; examenRef désigne parfois un autre organe (1 501 cas dans l''extrait du 2026-11-20, ex. commission permanente au lieu de la commission spéciale).';
 
 COMMENT ON COLUMN amendements.article_vise IS
     'Source : $.pointeurFragmentTexte.division.articleDesignationCourte. Signification : libellé brut de l''article visé, ex. ''APRÈS ART. 15''. Transformation : aucune (article non résolu).';
