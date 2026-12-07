@@ -40,10 +40,9 @@ from projection.eval.metrics.text import number_key
 LIGHT = str.maketrans({" ": " ", " ": " ", " ": " ", "‘": "'", "’": "'"})
 VERB = r"(?:à|au|aux|après|avant|supprimer|substituer|compléter|rédiger|rétablir|insérer)"
 # Le début d'une partie « II. – En conséquence, … », hors des citations (qui commencent par « ).
-PART = re.compile(
-    rf"(?:^|\n|(?<=[.»;]) )(?=[IVX]+\. ?[–-] ?(?:En conséquence, ?)?{VERB}\b)", re.IGNORECASE
-)
-PART_PREFIX = re.compile(r"^[IVX]+\. ?[–-] ?(?:En conséquence, ?)?", re.IGNORECASE)
+NUMBER = r"[IVX]+\. ?[–-] ?(?:En conséquence, ?)?"
+PART = re.compile(rf"(?:^|\n|(?<=[.»;]) )(?={NUMBER}{VERB}\b)", re.IGNORECASE)
+PART_PREFIX = re.compile(rf"^{NUMBER}", re.IGNORECASE)
 ALINEAS = re.compile(r"alinéas? (\d+)(?: (?:à|et) (\d+))?")
 ORDINALS = {"premier": 0, "première": 0, "second": 1, "seconde": 1, "deuxième": 1}
 ORDINALS |= {"troisième": 2, "quatrième": 3, "dernier": -1, "dernière": -1}
@@ -96,10 +95,6 @@ def join(*pieces: str) -> str:
         if piece:
             text += piece if not text or piece[0] in ",.)" else " " + piece
     return text
-
-
-def sentences(line: str) -> list[str]:
-    return SENTENCE_END.split(line)
 
 
 @dataclass
@@ -175,7 +170,7 @@ def insert_sentence(text: str, instruction: str, sentence: str) -> str | None:
     ordinal = re.search(r"après la (\w+) phrase", instruction)
     if not ordinal:
         return None
-    parts_ = sentences(text)
+    parts_ = SENTENCE_END.split(text)
     rank = ORDINALS.get(ordinal[1], 0)
     if rank >= len(parts_):
         return None
@@ -193,17 +188,9 @@ def insert_words(text: str, instruction: str, anchor: str, inserted: str) -> str
     return join(text[: at + len(anchor)], inserted, text[at + len(anchor) :])
 
 
-def delete_words(text: str, words: str) -> str | None:
-    """Supprime la première occurrence des mots cités."""
-    if not words or words not in text:
-        return None
-    at = text.index(words)
-    return join(text[:at], text[at + len(words) :])
-
-
 def delete_sentence(text: str, ordinal: str) -> str | None:
     """Supprime la phrase désignée, si l'alinéa en compte au moins deux."""
-    parts_ = sentences(text)
+    parts_ = SENTENCE_END.split(text)
     rank = ORDINALS.get(ordinal)
     if rank is None or rank >= len(parts_) or len(parts_) < 2:
         return None
@@ -235,7 +222,8 @@ def apply_words(text: str, instruction: str, cited: list[str]) -> str | None:
     if pair and "insérer" in instruction:
         return insert_words(text, instruction, cited[0], cited[1])
     if re.search(DELETE_WORDS, instruction):
-        return delete_words(text, first)
+        # Supprimer des mots, c'est remplacer leur première occurrence par rien.
+        return substitute(text, "", first, "") if first else None
     if match := re.search(r"supprimer (?:la|les) (\w+) phrases?", instruction):
         return delete_sentence(text, match[1])
     if single and instruction.startswith("compléter"):
@@ -255,61 +243,61 @@ def apply_part(article: Article, part: str, previous: int | None) -> int | None:
     elif "même alinéa" in instruction:
         first = previous
 
+    replaced = re.match(
+        r"(rédiger ainsi (l'alinéa|les alinéas)|substituer (à l'alinéa|aux alinéas) \d+)",
+        instruction,
+    )
     if instruction.startswith("compléter cet article"):
         if article.slots:
             article.slots[-1].after.extend(new_lines(part))
-        return first
-    if re.search(
+    elif re.search(
         r"insérer (l'alinéa suivant|les .*alinéas suivants|un alinéa ainsi rédigé)", instruction
     ):
         slot = article.slot(first) if first else None
         if slot is not None:
             side = slot.before if instruction.startswith("avant") else slot.after
             side.extend(new_lines(part))
-        return first
-    replaced = re.match(
-        r"(rédiger ainsi (l'alinéa|les alinéas)|substituer (à l'alinéa|aux alinéas) \d+)",
-        instruction,
-    )
-    if replaced and first:
+    elif replaced and first:
         slots = article.range(first, last)
         if slots:
             for slot in slots:
                 slot.text = None
             slots[0].before.extend(new_lines(part))
-        return first
-    if re.match(r"supprimer (l'alinéa|les alinéas)", instruction) and first:
+    elif re.match(r"supprimer (l'alinéa|les alinéas)", instruction) and first:
         for slot in article.range(first, last):
             slot.text = None
-        return first
-
-    candidates = article.range(first, None) if first else article.slots
-    for slot in candidates:
-        if slot.text is not None and (changed := apply_words(slot.text, instruction, cited)):
-            slot.text = changed
-            break
+    else:
+        for slot in article.range(first, None) if first else article.slots:
+            if slot.text is not None and (changed := apply_words(slot.text, instruction, cited)):
+                slot.text = changed
+                break
     return first
+
+
+def apply_parts(article: Article, lines: list[str]) -> None:
+    """Applique les parties de l'amendement une à une (« même alinéa » renvoie à la précédente)."""
+    previous = None
+    for part in parts(lines):
+        previous = apply_part(article, part, previous)
+
+
+def dispositif(amendement: dict) -> list[str]:
+    """Les alinéas nettoyés du dispositif de l'amendement."""
+    return [clean(line) for line in paragraphs(amendement.get("dispositif"))]
 
 
 def dispositifs(amendements: list[dict]) -> dict[str, list[str]]:
     """Les alinéas du dispositif de chaque amendement, par uid, après application de ses
     sous-amendements adoptés (dans l'ordre d'examen)."""
-    result = {
-        a["uid"]: [clean(line) for line in paragraphs(a.get("dispositif"))]
-        for a in amendements
-        if a.get("uid")
-    }
+    result = {a["uid"]: dispositif(a) for a in amendements if a.get("uid")}
     subs = [a for a in amendements if a.get("sort") == "Adopté" and a.get("parent_uid")]
     for sub in sorted(subs, key=lambda a: a.get("tri_amendement") or ""):
         parent = result.get(sub["parent_uid"])
         if not parent:
             continue
         amended = Article(parent)
-        lines = [clean(line) for line in paragraphs(sub.get("dispositif"))]
-        lines = [line.replace("cet amendement", "cet article") for line in lines]
-        previous = None
-        for part in parts(lines):
-            previous = apply_part(amended, part, previous)
+        lines = [line.replace("cet amendement", "cet article") for line in dispositif(sub)]
+        apply_parts(amended, lines)
         result[sub["parent_uid"]] = amended.lines()
     return result
 
@@ -323,9 +311,7 @@ def apply_amendment(article: Article, lines: list[str]) -> None:
         article.slots = [Slot(line) for line in cited_lines(lines[1:])]
         article.deleted = False
     else:
-        previous = None
-        for part in parts(lines):
-            previous = apply_part(article, part, previous)
+        apply_parts(article, lines)
 
 
 def render(original: CorpusArticle, article: Article) -> CorpusArticle:
@@ -371,9 +357,7 @@ class RegexV1(Algorithm):
         applied: set[tuple[str, tuple[str, ...]]] = set()  # (cible, dispositif) déjà appliqués
         for amendement in adopted(amendements):
             vise = " ".join((amendement.get("article_vise") or "").split())
-            lines = texts.get(amendement.get("uid") or "") or [
-                clean(line) for line in paragraphs(amendement.get("dispositif"))
-            ]
+            lines = texts.get(amendement.get("uid") or "") or dispositif(amendement)
             if not lines or (vise, tuple(lines)) in applied:
                 continue
             applied.add((vise, tuple(lines)))
