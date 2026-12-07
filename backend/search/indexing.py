@@ -16,7 +16,7 @@ class TaskSelection(Enum):
 
 class MeilisearchApiKeySelection(Enum):
     INDEX = "ADMIN_KEY"
-    SEARCH = "MEILISEARCH_URL"
+    SEARCH = "SEARCH_KEY"
 
 
 task = TaskSelection.INDEX
