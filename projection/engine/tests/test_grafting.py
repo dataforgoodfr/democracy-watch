@@ -1,4 +1,4 @@
-"""Origine des mots du texte projeté : arbre après patch, puis `project` et `consolidate`."""
+"""Origine des mots du texte projeté : arbre après patch, puis `project`."""
 
 from engine import usecases
 from engine.domain.documents import Amendment, Article, Text
@@ -124,7 +124,7 @@ def amendment(number, *paragraphs):
     )
 
 
-def test_project_and_consolidate_trace_each_word_to_its_amendment():
+def test_project_traces_each_word_to_its_amendment():
     text = Text("T0", (Article("3", LINES),))
     one = amendment(
         "CE1", "À l'alinéa 1, substituer au mot :", "« vendre »", "le mot :", "« céder »."
@@ -132,13 +132,13 @@ def test_project_and_consolidate_trace_each_word_to_its_amendment():
     two = amendment(
         "CE2", "À l'alinéa 2, substituer au mot :", "« demain »", "le mot :", "« lundi »."
     )
-    projection = usecases.project(text, one)
+    (projection,) = usecases.project(text, [one]).projections
     assert projection.result is not None
     assert (
         "".join(w.text for w in projection.result.paragraphs[0].words) == projection.result.lines[0]
     )
-    consolidation = usecases.consolidate(text, [one, two])
-    (article,) = consolidation.articles
+    step = usecases.project(text, [one, two])
+    (article,) = step.articles
     origins = {word.text: word.origin.amendment for p in article.paragraphs for word in p.words}
     assert origins["céder"] == "UID-CE1"
     assert origins["lundi"] == "UID-CE2"

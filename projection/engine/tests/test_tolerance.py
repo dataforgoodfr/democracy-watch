@@ -7,7 +7,7 @@ from engine.domain import tolerance, writing
 from engine.domain.documents import Amendment, Article, Text
 from engine.domain.refusal import Reason, Refusal
 from engine.domain.tolerance import Tolerance
-from engine.domain.version import Version
+from engine.domain.tree import article_of
 from engine.domain.writing import Anchor
 from engine.usecases.draft import draft
 from engine.usecases.replay import replay
@@ -112,29 +112,28 @@ def sub(old):
 
 
 def test_projection_is_applied_and_traced():
-    exact = usecases.project(TEXT, sub("4 000 euros"))
-    tolerated = usecases.project(TEXT, sub("4000 euros"))
-    assert not exact.tolerated and tolerated.tolerated
+    (exact,) = usecases.project(TEXT, [sub("4 000 euros")]).projections
+    (tolerated,) = usecases.project(TEXT, [sub("4000 euros")]).projections
+    assert exact.instructions[0].tolerance is None
     assert tolerated.instructions[0].tolerance is T
-    assert tolerated.status is exact.status
     assert tolerated.result == exact.result  # la tolérance ne compte pas dans la comparaison
 
 
 def test_replay_keeps_a_tolerance_already_in_the_draft():
-    reference = Version.of(TEXT)
-    version, _ = replay(reference, reference, draft(TEXT, sub("4000 euros")))
-    assert version.find("3").lines[0].startswith("Une amende de 10 000 euros")
+    reference = article_of(TEXT.uid, TEXT.articles[0])
+    current = replay(reference, reference, draft(TEXT, sub("4000 euros")))
+    assert current.lines[0].startswith("Une amende de 10 000 euros")
 
 
 def test_replay_refuses_a_tolerance_born_after_filing():
     """Les mots exacts au dépôt, retouchés par un amendement antérieur : cible disparue."""
-    reference = Version.of(TEXT)
+    reference = article_of(TEXT.uid, TEXT.articles[0])
     earlier = amendment(
         "CE0", "À l'alinéa 1, substituer au mot :", "« 4 000 »", "le mot :", "« 4000 »."
     )
-    version, _ = replay(reference, reference, draft(TEXT, earlier))
+    current = replay(reference, reference, draft(TEXT, earlier))
     with pytest.raises(Refusal) as error:
-        replay(version, reference, draft(TEXT, sub("4 000 euros")))
+        replay(current, reference, draft(TEXT, sub("4 000 euros")))
     assert error.value.reason is Reason.TARGET_GONE
 
 

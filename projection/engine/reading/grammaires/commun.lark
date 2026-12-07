@@ -1,9 +1,8 @@
-// Désignations, citations et terminaux communs aux grammaires du moteur (amendements, lois).
+// Désignations, citations et terminaux communs aux grammaires du moteur (amendements).
 //
 // Ce fichier n'est pas une grammaire complète : engine/reading/grammar.py le concatène devant chaque grammaire
 // (`_grammar()`). On n'utilise pas %import de Lark : il préfixe les règles et terminaux importés
 // (commun__alinea_numero, commun__NOMBRE), et les méthodes du Transformer ne seraient plus appelées.
-// lois.lark n'est pas chargé par le moteur (hors périmètre).
 // Une règle ajoutée ici vaut donc pour toutes les grammaires : vérifier qu'elle n'en rend aucune ambiguë.
 
 // ---- désignations

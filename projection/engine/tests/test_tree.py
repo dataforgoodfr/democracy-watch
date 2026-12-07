@@ -53,9 +53,3 @@ def test_find_by_identifier_and_missing():
     assert tree.find("T0/3/a2") == 1
     with pytest.raises(ValueError):
         tree.find("T0/3/a9")
-
-
-def test_trail_runs_from_first_appearance_to_current_origin():
-    word = Word("x", "mot", Origin("T1", None), history=(Origin("T0", "CE5"),))
-    assert word.trail == (Origin("T0", "CE5"), Origin("T1", None))
-    assert Word("y", "mot", Origin("T0")).trail == (Origin("T0"),)

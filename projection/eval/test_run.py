@@ -56,7 +56,7 @@ class Other(Algorithm):
 
 
 def test_select(monkeypatch):
-    assert [p.name for p in run.select([])] == ["identity"]
+    assert [p.name for p in run.select([])] == ["engine", "identity"]
     assert [p.name for p in run.select(["identity", "identity"])] == ["identity"]
     with pytest.raises(SystemExit, match="Unknown algorithms"):
         run.select(["deleting"])
@@ -85,7 +85,7 @@ def test_main(built, capsys):
     assert "Corpus abcdef01" in out and "1 steps" in out
     assert "identity (prod)" in out
     results = json.loads((built / "results.json").read_text())
-    assert list(results) == ["identity"]
+    assert list(results) == ["engine", "identity"]
     assert results["identity"]["changed"]["scores"]["identical"]["identical"]["mean"] == 0.0
 
 

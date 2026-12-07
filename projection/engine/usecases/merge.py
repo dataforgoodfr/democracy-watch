@@ -1,18 +1,14 @@
 """Fusion des brouillons d'un même article : conflits entre instructions, article vidé.
 
-Une politique de conflit est une fonction `brouillons → brouillons` : elle rend de nouveaux
-brouillons dont les instructions en conflit sont refusées. `reject_conflicts` refuse tous les
-amendements en conflit ; `oldest_wins` (défaut) garde celui dont la décision est la plus ancienne.
+En cas de conflit, l'amendement dont la décision est la plus ancienne l'emporte.
 """
 
 import itertools
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 
 from engine.domain.patch import apply, conflicts, deletes_article
 from engine.domain.refusal import Reason, Refusal
 from engine.usecases.draft import Draft
-
-ConflictPolicy = Callable[[Sequence[Draft]], tuple[Draft, ...]]
 
 _CONFLICT = Refusal(Reason.CONFLICT, "cibles non disjointes")
 _OLDER = Refusal(Reason.CONFLICT, "cibles non disjointes d'un amendement décidé plus tôt")
@@ -33,17 +29,8 @@ def _clash(drafts: Sequence[Draft], a: Slot, b: Slot) -> bool:
     )
 
 
-def _all_refused(drafts: Sequence[Draft]) -> dict[Slot, Refusal]:
-    """Politique « refuser tout » : chaque instruction en conflit avec une autre est refusée."""
-    refusals: dict[Slot, Refusal] = {}
-    for a, b in itertools.combinations(_slots(drafts), 2):
-        if _clash(drafts, a, b):
-            refusals[a] = refusals[b] = _CONFLICT
-    return refusals
-
-
 def _older_kept(drafts: Sequence[Draft]) -> dict[Slot, Refusal]:
-    """Politique « le plus ancien gagne » : on parcourt les dates de décision par ordre croissant.
+    """Instructions refusées : on parcourt les dates de décision par ordre croissant.
 
     Une instruction en conflit avec une instruction conservée, plus ancienne, est refusée. Deux
     instructions de même date (ou sans date) en conflit sont toutes deux refusées : pas de
@@ -66,12 +53,13 @@ def _older_kept(drafts: Sequence[Draft]) -> dict[Slot, Refusal]:
     return refusals
 
 
-def _merge(drafts: Sequence[Draft], refusals: dict[Slot, Refusal]) -> tuple[Draft, ...]:
-    """Applique les refus, puis refuse la composition qui vide l'article sans le supprimer.
+def resolve_conflicts(drafts: Sequence[Draft]) -> tuple[Draft, ...]:
+    """Refuse les instructions en conflit, puis la composition qui vide l'article sans le supprimer.
 
     Les brouillons visent tous le même article. Si tout le reste est applicable mais que la
     composition vide l'article, les instructions qui ont un patch sont refusées `OUT_OF_SCOPE`.
     """
+    refusals = _older_kept(drafts)
     merged = tuple(
         draft.with_refusals({k: r for (i, k), r in refusals.items() if i == index})
         for index, draft in enumerate(drafts)
@@ -86,13 +74,3 @@ def _merge(drafts: Sequence[Draft], refusals: dict[Slot, Refusal]) -> tuple[Draf
             for draft in merged
         )
     return merged
-
-
-def reject_conflicts(drafts: Sequence[Draft]) -> tuple[Draft, ...]:
-    """Refuse toutes les instructions dont les cibles ne sont pas disjointes (`CONFLICT`)."""
-    return _merge(drafts, _all_refused(drafts))
-
-
-def oldest_wins(drafts: Sequence[Draft]) -> tuple[Draft, ...]:
-    """En cas de conflit, garde l'instruction dont la date de décision est la plus ancienne."""
-    return _merge(drafts, _older_kept(drafts))

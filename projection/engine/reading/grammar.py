@@ -1,7 +1,6 @@
-"""Grammaires Lark de l'analyse : chargement, analyseur, version."""
+"""Grammaires Lark de l'analyse : chargement et analyseur."""
 
 import functools
-import hashlib
 import pathlib
 
 from lark import Lark
@@ -16,14 +15,6 @@ def _grammar() -> str:
         (_GRAMMAR_DIR / name).read_text(encoding="utf-8")
         for name in ("commun.lark", "amendements.lark")
     )
-
-
-def _version(grammar: str) -> str:
-    """Empreinte courte d'un texte de grammaire."""
-    return hashlib.sha256(grammar.encode()).hexdigest()[:12]
-
-
-GRAMMAR_VERSION = _version(_grammar())
 
 
 @functools.cache

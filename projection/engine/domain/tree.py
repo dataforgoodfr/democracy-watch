@@ -23,32 +23,20 @@ class Origin:
     """Ce qui a mis un mot dans un texte.
 
     `text` : uid du texte d'entrée de l'étape où le mot apparaît ; `amendment` : l'amendement qui
-    l'a écrit, `None` s'il était déjà dans le texte d'entrée. `approximate` : le rattachement vient
-    d'un alignement qui n'est pas certain (voir l'historique entre étapes).
+    l'a écrit, `None` s'il était déjà dans le texte d'entrée.
     """
 
     text: str
     amendment: str | None = None
-    approximate: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
 class Word:
-    """Un mot, avec son identifiant stable et son origine.
-
-    `history` : les origines successives du mot dans les étapes précédentes, la plus ancienne
-    d'abord ; vide pour un mot né dans ce texte.
-    """
+    """Un mot, avec son identifiant stable et son origine."""
 
     id: str
     text: str
     origin: Origin
-    history: tuple[Origin, ...] = ()
-
-    @property
-    def trail(self) -> tuple[Origin, ...]:
-        """Tout le parcours du mot : de sa première apparition à son origine dans ce texte."""
-        return (*self.history, self.origin)
 
 
 @dataclasses.dataclass(frozen=True)

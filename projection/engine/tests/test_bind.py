@@ -250,7 +250,8 @@ def amendment(*paragraphs):
 
 
 def run(*paragraphs):
-    return project(Text("T", (Article("3", LINES),)), amendment(*paragraphs))
+    text = Text("T", (Article("3", LINES),))
+    return project(text, [amendment(*paragraphs)]).projections[0]
 
 
 def test_project_renvoi_substitution_on_other_alinea():

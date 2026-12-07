@@ -35,8 +35,8 @@ from engine.domain.writing import Anchor
         (["a---b"], Anchor("--"), (0, 1, 3)),
     ],
 )
-def test_find_anchor(texts, anchor, expected):
-    assert writing.find_anchor(texts, anchor) == expected
+def test_locate_exact(texts, anchor, expected):
+    assert writing.locate(texts, anchor) == writing.Found(*expected)
 
 
 @pytest.mark.parametrize(
@@ -57,9 +57,9 @@ def test_find_anchor(texts, anchor, expected):
         (["chat", "chat"], Anchor("chat"), Reason.QUOTE_MULTIPLE),
     ],
 )
-def test_find_anchor_refuses(texts, anchor, reason):
+def test_locate_refuses(texts, anchor, reason):
     with pytest.raises(Refusal) as refusal:
-        writing.find_anchor(texts, anchor)
+        writing.locate(texts, anchor)
     assert refusal.value.reason is reason
 
 

@@ -5,8 +5,6 @@ import pytest
 from engine import usecases
 from engine.domain.documents import Amendment, Article, Text
 from engine.domain.refusal import Reason
-from engine.domain.status import Status
-from engine.reading import GRAMMAR_VERSION
 
 LINES = (
     "Le premier alinéa du texte.",
@@ -25,7 +23,8 @@ def amendment(*paragraphs, article_vise="ART. 3"):
 
 
 def project(articles, amendment):
-    return usecases.project(Text("T", tuple(articles)), amendment)
+    (projection,) = usecases.project(Text("T", tuple(articles)), [amendment]).projections
+    return projection
 
 
 def project_lines(*paragraphs, lines=LINES):
@@ -162,20 +161,6 @@ def test_multi_instruction_applies_on_original_positions():
     )
 
 
-def test_trace_records_before_after_and_grammar_version():
-    projection = project(
-        [article()], amendment("À l’alinéa 2, supprimer les mots : « , sauf exception ».")
-    )
-    (instruction,) = projection.instructions
-    assert instruction.operation is not None and instruction.reason is None
-    assert (instruction.before, instruction.after) == (
-        (LINES[1],),
-        ("Le deuxième alinéa précise les conditions.",),
-    )
-    assert (projection.amendment, projection.article) == ("CE1", "3")
-    assert projection.grammar_version == GRAMMAR_VERSION
-
-
 def test_all_or_nothing_keeps_the_trace_of_every_instruction():
     projection = refusal(
         "I. – À l’alinéa 1, supprimer les mots : « du texte ».",
@@ -184,7 +169,7 @@ def test_all_or_nothing_keeps_the_trace_of_every_instruction():
     assert projection.reason is Reason.QUOTE_MISSING and "absent" in projection.detail
     assert (projection.amendment, projection.article) == ("CE1", "3")
     first, second = projection.instructions
-    assert first.reason is None and first.after == ("Le premier alinéa.",)
+    assert first.reason is None
     assert second.reason is Reason.QUOTE_MISSING
 
 
@@ -260,8 +245,6 @@ def test_anchor_must_be_unique_in_the_alinea():
     [
         (None, Reason.UNRESOLVED_ARTICLE),
         ("", Reason.UNRESOLVED_ARTICLE),
-        ("APRÈS ART. 3", Reason.OUT_OF_SCOPE),
-        ("AVANT ART. 3", Reason.OUT_OF_SCOPE),
         ("TITRE", Reason.OUT_OF_SCOPE),
         ("ART. 3 À 5", Reason.UNRESOLVED_ARTICLE),
         ("ART. 3 ET 4", Reason.UNRESOLVED_ARTICLE),
@@ -454,16 +437,3 @@ def test_instructions_that_together_delete_every_alinea_are_refused():
     )
     assert projection.reason is Reason.OUT_OF_SCOPE
     assert [i.reason for i in projection.instructions] == [Reason.OUT_OF_SCOPE] * 2
-
-
-def test_applied_amendment_has_status_applied():
-    projection = project(
-        [article()],
-        amendment("À l’alinéa 2, substituer au mot :", "« deuxième »", "le mot :", "« second »."),
-    )
-    assert projection.status is Status.APPLIED
-
-
-def test_ambiguous_amendment_has_status_ambiguous():
-    projection = refusal("I. – Supprimer l’alinéa 1.", "III. – Supprimer l’alinéa 2.")
-    assert projection.status is Status.AMBIGUOUS

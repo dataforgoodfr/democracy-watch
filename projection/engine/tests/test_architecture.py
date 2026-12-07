@@ -11,8 +11,8 @@ ENGINE = pathlib.Path(__file__).parent.parent
 FORBIDDEN = {
     "domain": ("lark", "datasources", "projection", "engine.actions", "engine.reading"),
     "actions": ("lark", "datasources", "projection", "engine.reading", "engine.usecases"),
-    "reading": ("datasources", "projection", "engine.usecases", "engine.adapters"),
-    "usecases": ("lark", "datasources", "projection", "engine.adapters"),
+    "reading": ("datasources", "projection", "engine.usecases"),
+    "usecases": ("lark", "datasources", "projection"),
 }
 
 

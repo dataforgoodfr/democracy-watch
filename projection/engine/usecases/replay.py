@@ -1,9 +1,9 @@
-"""Rejeu : appliquer un amendement sur la version courante du texte.
+"""Rejeu : appliquer un amendement sur l'état courant de son article.
 
 L'ordre des amendements est celui que fournit l'appelant : ce module n'ordonne rien.
 
 Un patch n'a de sens que contre sa base : on ne décale jamais ses positions. L'amendement est
-relu contre la version courante. Le numéro d'alinéa se lit dans la version de référence et se
+relu contre l'état courant. Le numéro d'alinéa se lit dans l'article d'origine et se
 retrouve par identifiant ; les mots cités se cherchent dans l'alinéa tel qu'il est maintenant.
 Ce qui était là dans la référence et n'y est plus (alinéa réécrit, mots retirés par un amendement
 adopté plus tôt) est `TARGET_GONE` : l'amendement est tombé, il n'est pas appliqué à côté.
@@ -16,19 +16,18 @@ import itertools
 
 from engine.actions.paragraphs import InsertNode
 from engine.domain.documents import Article
-from engine.domain.effect import Effect, effect_of
 from engine.domain.grafting import graft
 from engine.domain.operation import Operation
 from engine.domain.patch import Patch, apply, conflicts, deletes_article
 from engine.domain.refusal import Reason, Refusal
 from engine.domain.target import remap, remap_insertion
 from engine.domain.tolerance import Tolerance, loosest
-from engine.domain.version import Version
+from engine.domain.tree import ArticleTree
 from engine.usecases.draft import Draft
 
 
 def _plan(moved: Operation, current: Article) -> Patch:
-    """Patch de `moved` contre la version courante ; une citation absente est « disparue ».
+    """Patch de `moved` contre l'état courant ; une citation absente est « disparue ».
 
     L'amendement a été lu sans refus sur le texte d'entrée : si ses mots cités ne sont plus dans
     l'alinéa, c'est qu'un amendement adopté plus tôt les a retirés ou réécrits.
@@ -53,40 +52,29 @@ def _check_tolerance(patch: Patch, allowed: Tolerance | None) -> None:
         raise Refusal(Reason.TARGET_GONE, f"mots cités retrouvés seulement par tolérance ({used})")
 
 
-def replay(version: Version, reference: Version, draft: Draft) -> tuple[Version, Effect]:
-    """La version après `draft`, et son effet ; `Refusal` si l'amendement ne s'y applique pas.
+def replay(current: ArticleTree, reference: ArticleTree, draft: Draft) -> ArticleTree:
+    """L'article après `draft` ; `Refusal` si l'amendement ne s'y applique plus.
 
-    `reference` : la version d'origine, où sont lus les numéros d'alinéa. Tout ou rien : une
-    instruction refusée refuse tout l'amendement, et `version` reste inchangée.
+    `draft` est applicable. `reference` : l'article d'origine, où sont lus les numéros d'alinéa.
+    Tout ou rien : une instruction refusée refuse tout l'amendement.
     """
-    if draft.refusal is not None:
-        raise draft.refusal
-    refused = next((i for i in draft.instructions if i.reason is not None), None)
-    if refused is not None and refused.reason is not None:
-        raise Refusal(refused.reason, refused.detail)
-    if draft.number is None:
-        raise Refusal(Reason.UNRESOLVED_ARTICLE, "aucun article visé")
-    origin = draft.amendment.id or draft.amendment.number
-    ref_tree, current = reference.find(draft.number), version.find(draft.number)
     view = Article(current.number, current.lines)
     patches = []
     for instruction in draft.instructions:
         operation = instruction.operation
         assert operation is not None
         if isinstance(operation, InsertNode):
-            target, after = remap_insertion(operation.target, ref_tree, current, operation.after)
+            target, after = remap_insertion(operation.target, reference, current, operation.after)
             moved = dataclasses.replace(operation, target=target, after=after)
         else:
-            moved = operation.with_target(remap(operation.target, ref_tree, current))
+            moved = operation.with_target(remap(operation.target, reference, current))
         patch = _plan(moved, view)
         _check_tolerance(patch, instruction.tolerance)
-        patches.append(tuple(dataclasses.replace(s, origin=origin) for s in patch))
+        patches.append(tuple(dataclasses.replace(s, origin=draft.origin) for s in patch))
     for a, b in itertools.combinations(patches, 2):
         if any(conflicts(x, y) for x in a for y in b):
             raise Refusal(Reason.CONFLICT, "instructions non disjointes")
     patch = tuple(splice for part in patches for splice in part)
     if patch and not apply(view.lines, patch) and not deletes_article(patch):
         raise Refusal(Reason.OUT_OF_SCOPE, "tous les alinéas supprimés : supprimer l'article")
-    return version.replace(graft(current, patch, version.text_uid), origin), effect_of(
-        current, patch
-    )
+    return graft(current, patch, draft.text_uid)

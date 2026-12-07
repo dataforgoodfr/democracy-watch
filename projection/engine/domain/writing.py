@@ -27,7 +27,12 @@ _OPENING = "'(«-"  # ponctuation à laquelle le mot suivant se colle
 
 
 def _pattern(text: str) -> re.Pattern[str]:
-    """Motif de `text` par mots entiers (voir `find_anchor`)."""
+    """Motif de `text` par mots entiers, sensible à la casse.
+
+    Une frontière de mot n'est posée qu'aux bords de l'ancre qui sont des caractères de mot. Le
+    trait d'union fait partie du mot (« porte » n'est pas dans « porte-parole ») ; l'apostrophe est
+    une frontière. Un bord numérique ne coupe pas un nombre décimal (« 5 » n'est pas dans « 0,5 »).
+    """
     first, last = text[0], text[-1]
     before = (r"(?<![\w-])" if re.match(r"\w", first) else "") + (
         r"(?<!\d[,.])" if first.isdigit() else ""
@@ -60,18 +65,6 @@ def _exact(texts: list[str], anchor: Anchor) -> list[tuple[int, int, int]]:
         for index, text in enumerate(texts)
         for match in pattern.finditer(text)
     ]
-
-
-def find_anchor(texts: list[str], anchor: Anchor) -> tuple[int, int, int]:
-    """Repère l'ancre : (indice du texte, début, fin).
-
-    Recherche par mots entiers et sensible à la casse : une frontière de mot n'est posée qu'aux
-    bords de l'ancre qui sont des caractères de mot. Le trait d'union fait partie du mot
-    (« porte » n'est pas dans « porte-parole ») ; l'apostrophe est une frontière. Un bord
-    numérique ne coupe pas un nombre décimal (« 5 » n'est pas dans « 0,5 »). Les occurrences,
-    non chevauchantes, sont comptées dans l'ordre sur l'ensemble des textes.
-    """
-    return _select(_exact(texts, anchor), anchor)
 
 
 class Found(NamedTuple):
