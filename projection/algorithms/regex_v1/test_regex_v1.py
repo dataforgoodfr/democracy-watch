@@ -113,6 +113,34 @@ def test_v0_toujours_couvert():
     assert sortie[2] == {"numero": None, "lignes": ["Le Gouvernement remet un rapport."]}
 
 
+@pytest.mark.parametrize(
+    "dispositif",
+    [
+        "Rédiger ainsi l’intitulé du titre IV : « Renforcer la place des agriculteurs »",
+        "Compléter l’intitulé du chapitre II par les mots : « et des familles »",
+        "Au titre du chapitre II, après le mot : « antisémites », insérer le mot : « racistes ».",
+        "À l’intitulé du titre, supprimer le mot : « national ».",
+        "Chapitre IV : Soutenir les territoires",
+        "Supprimer ce titre.",
+    ],
+)
+def test_division_n_est_pas_un_article(dispositif):
+    amendements = [adopte(f"<p>{dispositif}</p>", "AVANT ART. 2")]
+    assert len(RegexV1().predict(ENTREE, amendements)) == len(ENTREE)
+
+
+@pytest.mark.parametrize(
+    "dispositif",
+    [
+        "L’intitulé du chapitre II du titre III du code civil est ainsi rédigé : « Des biens »",
+        "Au titre de l’année 2026, le Gouvernement remet un rapport.",
+    ],
+)
+def test_article_qui_cite_une_division_est_cree(dispositif):
+    amendements = [adopte(f"<p>{dispositif}</p>", "APRÈS ART. 2")]
+    assert len(RegexV1().predict(ENTREE, amendements)) == len(ENTREE) + 1
+
+
 def test_doublon_non_lie_applique_une_seule_fois():
     insertion = "<p>Après l’alinéa 1, insérer l’alinéa suivant :</p><p>« Le loup hurle. »</p>"
     lignes = premier(insertion, insertion)

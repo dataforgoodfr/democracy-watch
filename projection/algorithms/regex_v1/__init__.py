@@ -49,6 +49,14 @@ ORDINALS = {"premier": 0, "première": 0, "second": 1, "seconde": 1, "deuxième"
 ORDINALS |= {"troisième": 2, "quatrième": 3, "dernier": -1, "dernière": -1}
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-ZÀÂÉÈÊÎÔÛ«])")
 DELETE_WORDS = r"supprimer (les|le|la|l')? ?(mots?|références?|signe|nombre|année|date)"
+# Un amendement « avant / après l'article » qui modifie une division du texte (son intitulé, ou
+# une division insérée) au lieu d'ajouter un article.
+DIVISION = re.compile(
+    r"(?:rédiger ainsi|compléter|supprimer) (?:l'intitulé|ce titre|ce chapitre|cette section)"
+    r"|à l'intitulé|au titre (?:du chapitre|du titre|de la section|[IVXL]+\b)"
+    r"|(?:chapitre|titre|section) [IVXL\d]+\s*:",
+    re.IGNORECASE,
+)
 
 
 def clean(text: str) -> str:
@@ -370,7 +378,8 @@ class RegexV1(Algorithm):
                 continue
             applied.add((vise, tuple(lines)))
             if vise.startswith(("APRÈS ART. ", "AVANT ART. ")):
-                if not NOT_AN_ARTICLE.search(lines[0].replace("'", "’")):
+                head = lines[0]
+                if not NOT_AN_ARTICLE.search(head.replace("'", "’")) and not DIVISION.match(head):
                     neighbour = number_key(vise.split("ART. ", 1)[1])
                     created.setdefault(neighbour, []).append({"numero": None, "lignes": lines})
             elif vise.startswith("ART. ") and (
