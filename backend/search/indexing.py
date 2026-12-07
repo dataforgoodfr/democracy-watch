@@ -62,6 +62,9 @@ class MeilisearchManager:
 
 
 if __name__ == "__main__":
+    from backend.search.data_collector import DataCollectorDuckDb
+    DB_PATH = "/home/mathieu/data_for_good/dfg-lab/dw/data/clair_dw_model_zstd.duckdb"
+    db_collector = DataCollectorDuckDb(db_path=DB_PATH)
     task = TaskSelection.INDEX
-    manager = MeilisearchManager(task)
+    manager = MeilisearchManager(task, db_collector)
     print(manager.get_status())
