@@ -65,9 +65,9 @@ class MeilisearchManager:
         index = self.client.index(index_name)
         data = self.data_collector.collect_amendements()
         for start in range(0, len(data), batch_size):
-                batch = data[start : start + batch_size]
-                info = index.add_documents(batch)
-                print(f"Batch [{start}:{start + len(batch)}] -> {info}")
+            batch = data[start : start + batch_size]
+            info = index.add_documents(batch)
+            print(f"Batch [{start}:{start + len(batch)}] -> {info}")
 
 
 if __name__ == "__main__":

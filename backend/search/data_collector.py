@@ -1,15 +1,7 @@
 from pathlib import Path
-import pandas as pd
-import duckdb
 
-from backend.search.constants import (
-    AMENDEMENTS_COLS,
-    AMENDEMENTS_TABLE,
-    ARTICLES_COLS,
-    ARTICLES_TABLE,
-    DOSSIERS_COLS,
-    DOSSIERS_TABLE,
-)
+import duckdb
+import pandas as pd
 
 
 class DataCollectorDuckDb:
@@ -29,7 +21,6 @@ class DataCollectorDuckDb:
         """
 
         return query
-
 
     def query_articles(self):
         query = """
@@ -57,9 +48,8 @@ class DataCollectorDuckDb:
 
         return query
 
-
     def collect_dossiers(self) -> list[dict]:
-        cols = ", ".join(DOSSIERS_COLS)
+        # cols = ", ".join(DOSSIERS_COLS)
         query = self.query_dossiers()
         # query = f"SELECT {cols} FROM {DOSSIERS_TABLE}"
         data = self.conn.execute(query).fetchdf()
