@@ -1,7 +1,7 @@
 # Évalue les algorithmes de projection sur chaque PR prête pour relecture qui touche projection/ :
 # dev et test à chaque push. Les brouillons ne sont pas évalués : pendant le développement, on
 # évalue dev en local. Les scores sont dans le résumé du job, pas en commentaire de la PR, et
-# publiés sur Hugging Face (un fichier par split, branche et commit), sans attendre le merge.
+# publiés sur Hugging Face (un fichier par corpus, split, branche et commit), sans attendre le merge.
 # Une PR venant d'un fork n'a pas le secret HF_TOKEN : elle est évaluée, mais rien n'est publié.
 name: Evaluation
 
@@ -52,7 +52,10 @@ jobs:
 
       - name: Publish the scores to Hugging Face
         if: ${{ env.HF_TOKEN != '' }}
-        run: >-
-          uv run hf upload DataForGood/democracy-watch-projection-eval-results scores.json
-          "scores/$SPLIT/$BRANCH/$COMMIT.json" --repo-type dataset
-          --commit-message "Scores $SPLIT de $BRANCH ($COMMIT)"
+        # Le nom et la version du corpus (manifeste) séparent les scores de corpus différents
+        run: |
+          CORPUS=$(jq -r .nom projection/eval/manifest.json)
+          VERSION=$(jq -r '.version[:8]' projection/eval/manifest.json)
+          uv run hf upload DataForGood/democracy-watch-projection-eval-results scores.json \
+            "scores/$CORPUS/$VERSION/$SPLIT/$BRANCH/$COMMIT.json" --repo-type dataset \
+            --commit-message "Scores $SPLIT de $BRANCH ($COMMIT)"
