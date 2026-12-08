@@ -32,6 +32,19 @@ Configuration des variables d'environnement dans `.env` :
 | `npm run test:integration`  | Tests d'intégration (`tests/integration`)                    |
 | `npm run test:e2e`          | Tests de bout en bout (`tests/e2e`, Playwright)              |
 | `npm run test:watch`        | Tests en mode watch                                          |
+| `npm run story:dev`         | Lance le catalogue Histoire en développement                 |
+| `npm run story:build`       | Génère le catalogue Histoire statique                        |
+| `npm run story:preview`     | Prévisualise le catalogue Histoire généré                    |
+
+## Histoire
+
+Histoire, son intégration Vue et son intégration Nuxt sont des dépendances de développement
+du frontend, installées avec `npm install`. La configuration du catalogue se trouve dans
+`histoire.config.ts`. Depuis `frontend/`, lancez Histoire avec `npm run story:dev`.
+
+Les stories sont des fichiers `*.story.vue` placés à côté des composants dans
+`app/components/`. Utilisez `<Story>` et `<Variant>` pour documenter les états représentatifs
+d'un composant.
 
 Avant de proposer une modification : `npm run check` et `npm test` doivent passer.
 
