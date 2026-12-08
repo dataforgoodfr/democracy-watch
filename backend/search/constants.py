@@ -8,10 +8,9 @@ DOSSIERS_COLS = [
     # "date_denouement",
 ]
 
-ARTICLES_COLS = ["id", "numero", "libele", "contenu"]
+ARTICLES_COLS = ["id", "libelle", "contenu"]
 
 AMENDEMENTS_COLS = [
-    "id",
     "uid",
     "texte",
     "dispositif",

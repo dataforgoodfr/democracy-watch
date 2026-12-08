@@ -61,18 +61,22 @@ class MeilisearchManager:
         info = self.client.index(index_name).add_documents(data, primary_key="id")
         print(info)
 
-    def create_index_amendements(self, index_name: str):
+    def create_index_amendements(self, index_name: str, batch_size: int = 10_000):
+        index = self.client.index(index_name)
         data = self.data_collector.collect_amendements()
-        info = self.client.index(index_name).add_documents(data)
-        print(info)
+        for start in range(0, len(data), batch_size):
+                batch = data[start : start + batch_size]
+                info = index.add_documents(batch)
+                print(f"Batch [{start}:{start + len(batch)}] -> {info}")
 
 
 if __name__ == "__main__":
     from backend.search.data_collector import DataCollectorDuckDb
 
-    DB_PATH = "/home/mathieu/dfg_2026/dfg-lab/clair_dw_model_zstd.duckdb"
+    # DB_PATH = "/home/mathieu/dfg_2026/dfg-lab/clair_dw_model_zstd.duckdb"
+    DB_PATH = "/home/mathieu/data_for_good/dfg-lab/dw/data/clair_dw_model_zstd.duckdb"
     db_collector = DataCollectorDuckDb(db_path=DB_PATH)
     task = TaskSelection.INDEX
     manager = MeilisearchManager(task, db_collector)
-    manager.create_index_dossiers("new_dossier2")
+    manager.create_index_amendements("amendements")
     # print(manager.get_status())
