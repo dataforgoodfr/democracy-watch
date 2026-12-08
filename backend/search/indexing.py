@@ -69,6 +69,10 @@ class MeilisearchManager:
             info = index.add_documents(batch)
             print(f"Batch [{start}:{start + len(batch)}] -> {info}")
 
+    def search_index(self, index_name: str, query: str):
+        results = self.client.index(index_name).search(query)
+        return results["hits"]
+
 
 if __name__ == "__main__":
     from backend.search.data_collector import DataCollectorDuckDb
@@ -78,5 +82,7 @@ if __name__ == "__main__":
     db_collector = DataCollectorDuckDb(db_path=DB_PATH)
     task = TaskSelection.INDEX
     manager = MeilisearchManager(task, db_collector)
-    manager.create_index_amendements("amendements")
+    # manager.create_index_amendements("amendements")
     # print(manager.get_status())
+    res = manager.search_index("dossiers", "agriculture")
+    print(res)
