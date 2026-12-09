@@ -5,10 +5,27 @@ import pandas as pd
 
 
 class DataCollectorDuckDb:
+    """
+    Class that collect the data from a duckdb dump.
+    It generates queries and collect into a list[dict] for indexing
+    """
+
     def __init__(self, db_path: Path):
+        """
+        Arguments:
+            db_path: Path du dumb .duckdb
+        """
         self.conn = duckdb.connect(str(db_path), read_only=True)
 
-    def query_dossiers(self):
+    def query_dossiers(self) -> str:
+        """
+        Génère une query SQL pour récupérer les dossiers depuis la base DuckDB.
+
+        Arguments:
+
+        Returns:
+            str
+        """
         query = """
         SELECT
             uid,
@@ -22,7 +39,15 @@ class DataCollectorDuckDb:
 
         return query
 
-    def query_articles(self):
+    def query_articles(self) -> str:
+        """
+        Génère une query SQL pour récupérer les articles depuis la base DuckDB.
+
+        Arguments:
+
+        Returns:
+            str
+        """
         query = """
         SELECT
             id,
@@ -33,7 +58,15 @@ class DataCollectorDuckDb:
 
         return query
 
-    def query_amendements(self):
+    def query_amendements(self) -> str:
+        """
+        Génère une query SQL pour récupérer les amendements depuis la base DuckDB.
+
+        Arguments:
+
+        Returns:
+            str
+        """
         query = """
         SELECT
             uid,
@@ -49,31 +82,52 @@ class DataCollectorDuckDb:
         return query
 
     def collect_dossiers(self) -> list[dict]:
-        # cols = ", ".join(DOSSIERS_COLS)
+        """
+        Fonction qui récupère depuis la base de donnée la table des dossiers
+        et traite les nan en ''
+
+        Arguments:
+
+        Returns:
+            list[dict]
+        """
         query = self.query_dossiers()
-        # query = f"SELECT {cols} FROM {DOSSIERS_TABLE}"
         data = self.conn.execute(query).fetchdf()
         df = data.where(pd.notna(data), "")
+
         return df.to_dict("records")
 
     def collect_articles(self) -> list[dict]:
-        # cols = ", ".join(ARTICLES_COLS)
-        # query = f"SELECT {cols} FROM {ARTICLES_TABLE}"
+        """
+        Fonction qui récupère depuis la base de donnée la table des articles
+        et traite les nan en ''
+
+        Arguments:
+
+        Returns:
+            list[dict]
+        """
         query = self.query_articles()
         data = self.conn.execute(query).fetchdf()
         df = data.where(pd.notna(data), "")
+
         return df.to_dict("records")
 
     def collect_amendements(self) -> list[dict]:
-        # cols = ", ".join(AMENDEMENTS_COLS)
-        # query = f"SELECT {cols} FROM {AMENDEMENTS_TABLE}"
+        """
+        Fonction qui récupère depuis la base de donnée la table des amendements
+        et traite les nan en ''
+
+        Arguments:
+
+        Returns:
+            list[dict]
+        """
         query = self.query_amendements()
         data = self.conn.execute(query).fetchdf()
         df = data.where(pd.notna(data), "")
-        return df.to_dict("records")
 
-    def collect_daa(self) -> list[list[dict], list[dict], list[dict]]:
-        pass
+        return df.to_dict("records")
 
 
 if __name__ == "__main__":
