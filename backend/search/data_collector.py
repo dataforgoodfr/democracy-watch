@@ -22,6 +22,7 @@ class DataCollectorDuckDb:
         Génère une query SQL pour récupérer les dossiers depuis la base DuckDB.
 
         Arguments:
+            None
 
         Returns:
             str
@@ -44,6 +45,7 @@ class DataCollectorDuckDb:
         Génère une query SQL pour récupérer les articles depuis la base DuckDB.
 
         Arguments:
+            None
 
         Returns:
             str
@@ -63,6 +65,7 @@ class DataCollectorDuckDb:
         Génère une query SQL pour récupérer les amendements depuis la base DuckDB.
 
         Arguments:
+            None
 
         Returns:
             str
@@ -87,6 +90,7 @@ class DataCollectorDuckDb:
         et traite les nan en ''
 
         Arguments:
+            None
 
         Returns:
             list[dict]
@@ -103,6 +107,7 @@ class DataCollectorDuckDb:
         et traite les nan en ''
 
         Arguments:
+            None
 
         Returns:
             list[dict]
@@ -119,6 +124,7 @@ class DataCollectorDuckDb:
         et traite les nan en ''
 
         Arguments:
+            None
 
         Returns:
             list[dict]
