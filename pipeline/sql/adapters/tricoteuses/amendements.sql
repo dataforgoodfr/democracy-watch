@@ -212,6 +212,7 @@ WITH signatures AS (
     WHERE cosig.personne_uid IS DISTINCT FROM a.auteur_uid
     GROUP BY ALL
 )
+
 SELECT
     amendement_uid,
     personne_uid,
