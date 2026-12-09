@@ -1,0 +1,12 @@
+from projection.algorithms.base import Algorithm
+from projection.eval.formats import CorpusArticle
+
+
+class Identity(Algorithm):
+    """Référence : recopie l'entrée sans appliquer aucun amendement. Le score obtenu sans rien
+    faire."""
+
+    name = "identity"
+
+    def predict(self, entree: list[CorpusArticle], amendements: list[dict]) -> list[CorpusArticle]:
+        return entree

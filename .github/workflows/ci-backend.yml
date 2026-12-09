@@ -1,0 +1,69 @@
+# CI backend & pipeline : lint (ruff, sqruff), types (ty), tests (pytest) et dry-run SQL DuckDB.
+# Se déclenche uniquement sur les PR touchant backend/, pipeline/ ou projection/.
+name: "CI : backend"
+
+on:
+  pull_request:
+    paths:
+      - "backend/**"
+      - "pipeline/**"
+      - "projection/**"
+      - ".sqruff"
+      - ".github/workflows/ci-backend.yml"
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "pipeline/**"
+      - "projection/**"
+      - ".sqruff"
+      - ".github/workflows/ci-backend.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.14"
+
+      - name: Installer les dépendances
+        run: uv sync --locked --dev
+
+      - name: Pre-commit (ruff, ty)
+        # Hooks backend uniquement : oxlint/prettier sont réservés au front
+        run: prek run ruff-check ruff-format ty --all-files --show-diff-on-failure
+
+      - name: Tests
+        run: uv run pytest -q --ignore-glob='pipeline/**'
+
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.14"
+
+      - name: Installer les dépendances
+        run: uv sync --locked --dev
+
+      - name: Lint SQL (sqruff)
+        run: uv run prek run sqruff --all-files --show-diff-on-failure
+
+      - name: Dry-run SQL (DuckDB)
+        run: uv run pytest pipeline/tests -q

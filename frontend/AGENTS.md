@@ -5,7 +5,7 @@ elles s'appliquent ici aussi). Lancez votre agent depuis `frontend/`.
 
 ## Stack
 
-Nuxt 4 + Nuxt UI 4 (Tailwind 4) + Pinia + Vitest (+ `@nuxt/test-utils`, Playwright) + oxlint + Prettier. Interface en français. Code en anglais.
+Nuxt 4 + Tailwind 4 + Pinia + Vitest (+ `@nuxt/test-utils`, Playwright) + oxlint + Prettier. Interface en français. Code en anglais.
 
 ## Commandes
 
@@ -21,7 +21,7 @@ Ne pas contourner oxlint ni le typage (`// oxlint-disable`, `@ts-ignore`, `any`)
 ## Style de code
 
 - **Composition API uniquement** : `<script setup lang="ts">`, jamais d'Options API.
-- **CSS utilitaire uniquement** : classes Tailwind / Nuxt UI dans le template ; pas de
+- **CSS utilitaire uniquement** : classes Tailwind dans le template ; pas de
   `<style>` ni de CSS maison, sauf justification.
 - **Pas de commentaires inutiles** : n'en écrire que pour une logique réellement complexe et
   non intuitive ; sinon, redécouper ou renommer pour que le code se suffise.

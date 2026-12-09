@@ -27,6 +27,9 @@ with connect() as conn:  # lecture seule par défaut ; connect(read_only=False) 
     conn.execute("SELECT count(*) FROM public.amendements").fetchone()
 ```
 
+Les données publiées par la pipeline sont dans le DuckLake : pour les lire, voir
+[docs/ducklake/lecture.md](docs/ducklake/lecture.md).
+
 ## Logging
 
 ```python
@@ -37,6 +40,56 @@ log.info("%s amendements lus", count)
 ```
 
 Messages sur stderr ; niveau réglable par `DW_LOG_LEVEL` (INFO par défaut).
+
+## Évaluation
+
+Compare les algorithmes de projection aux textes officiels du corpus.
+
+```bash
+uv run python -m scripts.eval_corpus download          # télécharge le corpus dev (une fois)
+uv run python -m projection.eval.run                    # lance tous les algorithmes
+uv run python -m projection.eval.run mon_algo identity  # seulement ceux nommés
+```
+
+Un algorithme est une sous-classe de `Algorithm` dans son propre dossier,
+`projection/algorithms/<nom>/` (code, données et tests), importée dans
+`projection/algorithms/__init__.py` ; l'évaluation refuse un algorithme défini dans un fichier
+seul. L'algorithme de prod, le score à battre, est désigné par `PRODUCTION` dans ce même fichier :
+pour s'y comparer, le nommer aussi. Une métrique est une sous-classe de `Metric` dans
+`projection/eval/metrics/`. Le parcours complet est décrit dans
+[docs/systeme-eval.md](docs/systeme-eval.md).
+
+Les articles continuent d'évoluer, donc avoir un corpus figé à partir de l'API Tricoteuses n'est
+pas possible. On publie donc le corpus entier sur Hugging Face
+([DataForGood/democracy-watch-projection-eval-corpus](https://huggingface.co/datasets/DataForGood/democracy-watch-projection-eval-corpus)),
+un dossier par corpus (`an_premiere_lecture/`), une version par commit, étiquetée par le nom du
+corpus, sa date et le début de sa version (`an_premiere_lecture-2026-12-01-4ded04fc`). Ensuite
+c'est le manifeste déclaré dans le projet GitHub qui choisit la version du corpus utilisée pour
+les évaluations en CI.
+
+Le corpus est publié en deux fichiers, `dev.jsonl` et `test.jsonl`, chacun avec son empreinte dans
+le manifeste. En local, on ne télécharge que `dev` : `test` ne sert qu'à la comparaison finale, en
+CI (`download --split test`).
+
+En CI, les PR en brouillon ne sont pas évaluées : pendant le développement, on évalue `dev` en
+local. Une fois la PR prête pour relecture, chaque push est évalué sur `dev` et `test` ; les
+scores sont dans le résumé du job.
+
+### Publier une nouvelle version du corpus
+
+Les scores d'une version du corpus ne se comparent pas à ceux d'une autre.
+
+Le corpus est publié dans le dépôt Hugging Face `DataForGood/democracy-watch-projection-eval-corpus` :
+il faut un compte qui peut y écrire (rôle `write` dans l'organisation), et `gh` connecté à GitHub. À lancer depuis `main`, sans modification
+locale :
+
+```bash
+uv run python -m scripts.eval_corpus update
+```
+
+La commande reconstruit le corpus, le publie, puis ouvre une PR avec le nouveau manifeste. La
+nouvelle version n'est utilisée qu'une fois cette PR mergée ; les PR ouvertes passent dessus à
+leur push suivant.
 
 ## Vérifications
 
