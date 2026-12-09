@@ -40,6 +40,7 @@ WITH base AS (
     FROM tisseuse.assemblee_text_search
     WHERE legislature = 17
       AND item_kind = 'article'
+      AND substr(document_uid, 5, 2) = 'AN'  -- textes de l'Assemblée nationale uniquement (comme textes.sql)
 )
 
 SELECT
@@ -87,7 +88,8 @@ SELECT row_number() OVER (ORDER BY document_uid, item_id) AS id,
        document_uid, item_id, content
 FROM tisseuse.assemblee_text_search
 WHERE legislature = 17
-  AND item_kind = 'article';
+  AND item_kind = 'article'
+  AND substr(document_uid, 5, 2) = 'AN';
 
 -- Étape B : repérer tous les « candidats » : un nombre précédé d'une espace ou du début, suivi d'un caractère qui n'est ni un chiffre ni une espace), puis couper le texte à chaque candidat.
 -- On protège d'abord les ordinaux (1er, 2e, 3ème) avec un caractère invisible chr(1).

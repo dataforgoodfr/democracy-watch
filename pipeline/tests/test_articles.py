@@ -28,7 +28,7 @@ def construire(lignes):
         con.execute(
             "INSERT INTO tisseuse.assemblee_text_search VALUES (?,?,?,?,?,?,?)",
             [
-                ligne.get("uid", "DOC1"),
+                ligne.get("uid", "PRJLANR5L17B0001"),
                 ligne.get("item_id", f"_TocArt{i}"),
                 ligne.get("item_kind", "article"),
                 ligne.get("libelle", f"Article {i}"),
@@ -182,11 +182,12 @@ def test_nb_alineas():
 
 
 def test_perimetre_legislature_17_et_articles_seulement():
-    """Une ligne de la 16e législature et un exposé des motifs sont exclus."""
+    """Une ligne de la 16e législature, un texte du Sénat et un exposé des motifs sont exclus."""
     con = construire(
         [
             {"content": "Article de la 17e", "item_id": "a"},
             {"content": "Autre législature", "legislature": 16, "item_id": "b"},
+            {"content": "Texte du Sénat", "uid": "PRJLSNR5S17B0001", "item_id": "d"},
             {
                 "content": "Mesdames, Messieurs,",
                 "item_kind": "expose_des_motifs",
@@ -254,8 +255,8 @@ def test_rang_recommence_pour_chaque_document():
     """Le rang repart à 1 pour chaque texte."""
     con = construire(
         [
-            {"uid": "D1", "item_id": "a", "numero": "1", "content": "t"},
-            {"uid": "D2", "item_id": "b", "numero": "1", "content": "t"},
+            {"uid": "PRJLANR5L17B0001", "item_id": "a", "numero": "1", "content": "t"},
+            {"uid": "PRJLANR5L17B0002", "item_id": "b", "numero": "1", "content": "t"},
         ]
     )
     assert con.execute("SELECT rang FROM articles ORDER BY document_uid").fetchall() == [(1,), (1,)]
