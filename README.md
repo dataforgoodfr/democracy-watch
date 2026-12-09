@@ -27,6 +27,9 @@ with connect() as conn:  # lecture seule par défaut ; connect(read_only=False) 
     conn.execute("SELECT count(*) FROM public.amendements").fetchone()
 ```
 
+Les données publiées par la pipeline sont dans le DuckLake : pour les lire, voir
+[docs/ducklake/lecture.md](docs/ducklake/lecture.md).
+
 ## Logging
 
 ```python

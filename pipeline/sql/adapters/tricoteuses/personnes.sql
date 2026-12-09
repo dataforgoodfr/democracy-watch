@@ -1,114 +1,109 @@
--- =====================================================================
--- Adaptateur canutes : personnes et leurs identifiants (#148)
---
--- Remplit personnes et personne_identifiants du modèle DATA_MODEL_LOT1.sql,
--- qui doit être chargé avant :
---   duckdb base.duckdb -c ".read DATA_MODEL_LOT1.sql" -c ".read personnes.sql"
---
--- Même logique que l'adaptateur CLAIR : le JSON n'est lu que dans
--- src_acteurs. Une ligne qui ne respecte pas le modèle fait échouer le
--- chargement.
---
--- CHOIX :
---   - toutes les personnes de l'archive, pas seulement la 17e : un
---     amendement peut avoir un ancien député en cosignataire ;
---   - id = numéro dans l'ordre des slugs, comme chez Régis.
--- =====================================================================
+-- =============================================================================
+-- Tables : `personnes`, `personne_identifiants` (SQL DuckDB)
+-- =============================================================================
+-- Périmètre : toutes les personnes de l'archive, toutes législatures. Un
+--   amendement de la 17e peut avoir un ancien député en cosignataire.
+-- Grain :
+--   - `personnes`             : 1 ligne par acteur (uid `PA...`)
+--   - `personne_identifiants` : 1 ligne par (source, valeur) : AN et HATVP
+-- Sources :
+--   - `assemblee.acteurs` : JSON de l'AN (colonne `data`) et colonne `slug` de canutes
+-- Choix (version simple, à reprendre lors du passage au modèle interne) :
+--   - tout est identifié par les uid de l'AN (`PA...`), pas par des id entiers ;
+--   - pas de `photo_url` : canutes ne donne qu'un chemin interne
+--     ('/data/photos_deputes_17/...'), pas une URL.
+-- =============================================================================
 
 
--- 1. TRAÇABILITÉ : un lot d'import, fermé à la fin du fichier.
+-- -----------------------------------------------------------------------------
+-- 1. SOURCES
+-- -----------------------------------------------------------------------------
 
-INSERT INTO imports (source, jeu_de_donnees, statut, version_chargeur)
-VALUES ('assemblee', 'canutes_personnes', 'en_cours', 'personnes.sql');
-
-CREATE OR REPLACE TEMP TABLE id_import AS
-  SELECT max(id) AS id FROM imports WHERE jeu_de_donnees = 'canutes_personnes';
-
-
--- 2. SOURCE
-
-CREATE OR REPLACE TEMP TABLE src_acteurs AS
+-- Grain : 1 ligne par acteur (uid)
+CREATE OR REPLACE TEMP TABLE source_acteurs AS
 SELECT
-  uid,
-  slug,  -- colonne de canutes, pas dans le JSON
-  json_extract_string(data, '$.etatCivil.ident.civ') AS civ,
-  json_extract_string(data, '$.etatCivil.ident.nom') AS nom,
-  json_extract_string(data, '$.etatCivil.ident.prenom') AS prenom,
-  CAST(json_extract_string(data, '$.etatCivil.infoNaissance.dateNais') AS DATE) AS date_naissance,
-  json_extract_string(data, '$.etatCivil.infoNaissance.villeNais') AS ville_naissance,
-  json_extract_string(data, '$.etatCivil.infoNaissance.depNais') AS departement_naissance,
-  CAST(json_extract_string(data, '$.etatCivil.dateDeces') AS DATE) AS date_deces,
-  json_extract_string(data, '$.profession.libelleCourant') AS profession,
-  json_extract_string(data, '$.uriHatvp') AS uri_hatvp,
-  md5(data) AS source_hash
+    uid,
+    slug,
+    json_extract_string(data, '$.etatCivil.ident.civ') AS civ,
+    trim(json_extract_string(data, '$.etatCivil.ident.nom')) AS nom,
+    trim(json_extract_string(data, '$.etatCivil.ident.prenom')) AS prenom,
+    TRY_CAST(LEFT(json_extract_string(data, '$.etatCivil.infoNaissance.dateNais'), 10) AS DATE) AS date_naissance,
+    nullif(trim(json_extract_string(data, '$.etatCivil.infoNaissance.villeNais')), '') AS ville_naissance,
+    nullif(trim(json_extract_string(data, '$.etatCivil.infoNaissance.depNais')), '') AS departement_naissance,
+    TRY_CAST(LEFT(json_extract_string(data, '$.etatCivil.dateDeces'), 10) AS DATE) AS date_deces,
+    nullif(trim(json_extract_string(data, '$.profession.libelleCourant')), '') AS profession,
+    json_extract_string(data, '$.uriHatvp') AS uri_hatvp
 FROM assemblee.acteurs;
 
 
--- 3. PERSONNES
+-- -----------------------------------------------------------------------------
+-- 2. TABLES
+-- -----------------------------------------------------------------------------
 
--- personnes n'a pas de colonne uid, or il faut savoir quel id correspond à
--- quel 'PA...' (identifiants, puis amendements). On prépare donc les lignes
--- dans pers, qui garde l'uid.
--- slug : le modèle l'exige unique, mais canutes a 3 homonymes (deux
--- 'jean-besson'...). Pour eux seuls, on ajoute le numéro de l'uid ('jean-besson-494').
--- CHOIX : pas de photo_url. canutes ne donne qu'un chemin interne
--- ('/data/photos_deputes_17/...'), que le modèle refuse car ce n'est pas une URL.
-CREATE OR REPLACE TEMP TABLE pers AS
-WITH nettoye AS (
-  SELECT
+CREATE OR REPLACE TABLE personnes AS
+SELECT
     uid,
-    CASE WHEN count(*) OVER (PARTITION BY slug) > 1
-         THEN slug || '-' || replace(uid, 'PA', '')
-         ELSE slug END AS slug,
-    trim(nom) AS nom,
-    trim(prenom) AS prenom,
-    -- canutes écrit 'M.' / 'Mme', le modèle attend 'm' / 'mme'.
+    -- canutes a 3 slugs en double (homonymes, ex. deux 'jean-besson') : pour
+    -- eux seuls, on ajoute le numéro de l'uid ('jean-besson-494').
+    CASE
+        WHEN COUNT(*) OVER (PARTITION BY slug) > 1 THEN slug || '-' || replace(uid, 'PA', '')
+        ELSE slug
+    END AS slug,
+    nom,
+    prenom,
     CASE civ WHEN 'M.' THEN 'm' WHEN 'Mme' THEN 'mme' END AS civilite,
     date_naissance,
-    -- Ville et département arrivent séparés : 'Ville (Département)', ou la ville seule.
-    CASE WHEN nullif(trim(departement_naissance), '') IS NULL THEN nullif(trim(ville_naissance), '')
-         ELSE trim(ville_naissance) || ' (' || trim(departement_naissance) || ')' END AS lieu_naissance,
+    CASE
+        WHEN departement_naissance IS NULL THEN ville_naissance
+        ELSE ville_naissance || ' (' || departement_naissance || ')'
+    END AS lieu_naissance,
     date_deces,
-    nullif(trim(profession), '') AS profession,
-    source_hash
-  FROM src_acteurs
-)
-SELECT row_number() OVER (ORDER BY slug) AS id, * FROM nettoye;
+    profession,
+    'canutes' AS source
+FROM source_acteurs
+ORDER BY uid;
 
-INSERT INTO personnes (id, slug, nom, prenom, civilite, date_naissance, lieu_naissance, date_deces,
-                       profession, import_id, source_hash)
-SELECT id, slug, nom, prenom, civilite, date_naissance, lieu_naissance, date_deces,
-       profession, (SELECT id FROM id_import), source_hash
-FROM pers;
-
--- uid -> id, aussi utile pour les amendements (#60).
-CREATE OR REPLACE TEMP TABLE id_personnes AS SELECT uid, id FROM pers;
-
-
--- 4. IDENTIFIANTS
-
--- C'est ici que vit l'uid AN, puisque personnes n'en a pas. Comme côté
--- CLAIR : 'assemblee' (le PA...) et 'hatvp' (fin du lien de la fiche).
--- Un identifiant en double garde la première personne.
-INSERT INTO personne_identifiants (personne_id, source, valeur, import_id)
-SELECT min(personne_id), source, valeur, (SELECT id FROM id_import)
-FROM (
-  SELECT x.id AS personne_id, 'assemblee' AS source, a.uid AS valeur
-  FROM src_acteurs a JOIN id_personnes x ON x.uid = a.uid
-  UNION ALL
-  SELECT x.id, 'hatvp', regexp_extract(a.uri_hatvp, 'pages_nominatives/([^/?#]+)', 1)
-  FROM src_acteurs a JOIN id_personnes x ON x.uid = a.uid
-  WHERE a.uri_hatvp IS NOT NULL
-)
-WHERE nullif(valeur, '') IS NOT NULL
-GROUP BY source, valeur;
+-- L'uid AN est repris ici pour que chaque personne soit retrouvable par
+-- n'importe lequel de ses identifiants, comme dans le modèle interne.
+CREATE OR REPLACE TABLE personne_identifiants AS
+SELECT
+    uid AS personne_uid,
+    'assemblee' AS source,
+    uid AS valeur
+FROM source_acteurs
+UNION ALL
+SELECT
+    uid AS personne_uid,
+    'hatvp' AS source,
+    regexp_extract(uri_hatvp, 'pages_nominatives/([^/?#]+)', 1) AS valeur
+FROM source_acteurs
+WHERE regexp_extract(uri_hatvp, 'pages_nominatives/([^/?#]+)', 1) != ''
+ORDER BY personne_uid, source;
 
 
--- 5. FIN : on ferme le lot d'import.
+-- -----------------------------------------------------------------------------
+-- 3. MÉTADONNÉES DUCKDB (`COMMENT ON TABLE` / `COMMENT ON COLUMN`)
+-- -----------------------------------------------------------------------------
+-- Seules les colonnes transformées sont commentées ; les autres sont des
+-- extractions JSON directes (chemin visible dans `source_acteurs`).
 
-UPDATE imports
-SET statut = 'termine',
-    fin = current_timestamp,
-    updated_at = current_timestamp,
-    nb_lignes_ecrites = (SELECT count(*) FROM personnes) + (SELECT count(*) FROM personne_identifiants)
-WHERE id = (SELECT id FROM id_import);
+COMMENT ON TABLE personnes IS
+    'Périmètre : tous les acteurs de assemblee.acteurs, toutes législatures. Grain : 1 ligne par personne (uid). Identifiants AN (PA...), pas d''id interne.';
+
+COMMENT ON COLUMN personnes.slug IS
+    'Source : assemblee.acteurs.slug (colonne canutes). Signification : identifiant lisible et unique, ex. ''marine-le-pen''. Transformation : suffixe -<numéro de l''uid> pour les slugs en double (homonymes).';
+
+COMMENT ON COLUMN personnes.civilite IS
+    'Source : $.etatCivil.ident.civ. Signification : m | mme, telle que publiée par l''AN. Transformation : ''M.'' -> m, ''Mme'' -> mme.';
+
+COMMENT ON COLUMN personnes.date_naissance IS
+    'Source : $.etatCivil.infoNaissance.dateNais. Transformation : LEFT(..., 10) casté en DATE (évite les décalages de fuseau horaire).';
+
+COMMENT ON COLUMN personnes.lieu_naissance IS
+    'Source : $.etatCivil.infoNaissance.villeNais et depNais. Signification : ''Ville (Département)'', ou la ville seule. Transformation : trim, concaténation.';
+
+COMMENT ON COLUMN personnes.date_deces IS
+    'Source : $.etatCivil.dateDeces. Transformation : LEFT(..., 10) casté en DATE ; NULL si vivant.';
+
+COMMENT ON TABLE personne_identifiants IS
+    'Grain : 1 ligne par (source, valeur). source = assemblee (valeur = uid PA...) ou hatvp (valeur = fin de $.uriHatvp après pages_nominatives/).';
