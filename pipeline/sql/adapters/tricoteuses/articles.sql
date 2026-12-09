@@ -41,6 +41,7 @@ WITH base AS (
     WHERE legislature = 17
       AND item_kind = 'article'
 )
+
 SELECT
     document_uid,
     item_id,
@@ -103,6 +104,7 @@ WITH marque AS (
     FROM _articles_src
     WHERE regexp_matches(content, '^\s*\d')          -- seuls les articles qui commencent par un nombre
 )
+
 SELECT id,
        ord - 1 AS ord,
        CASE WHEN strpos(piece, chr(3)) > 0 THEN split_part(piece, chr(3), 1) END AS chiffres,
@@ -127,6 +129,7 @@ WITH RECURSIVE chaine(id, ord, n) AS (
      AND est_numero_alinea(c.chiffres, left(c.corps, 1), ch.n + 1)
     GROUP BY c.id, ch.n
 )
+
 SELECT * FROM chaine;
 
 -- Étape D : reconstruire le texte de chaque alinéa.
@@ -139,6 +142,7 @@ WITH morceaux AS (
     FROM _candidats c
     LEFT JOIN _chaine ch ON ch.id = c.id AND ch.ord = c.ord
 )
+
 SELECT s.document_uid, s.item_id, m.alinea,
        trim(replace(string_agg(
            CASE WHEN m.n_valide IS NOT NULL

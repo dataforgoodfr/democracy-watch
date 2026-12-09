@@ -1,4 +1,4 @@
-"""Tests de sql/articles.sql (lancer avec : pytest) sur un petit extrait DuckDB en mémoire.
+"""Tests de l'adaptateur `articles.sql`, sur un petit extrait DuckDB en mémoire.
 
 On recrée une table `tisseuse.assemblee_text_search` minimale (seulement les colonnes
 utilisées), on y met quelques lignes, puis on exécute le fichier SQL.
@@ -8,7 +8,9 @@ from pathlib import Path
 
 import duckdb
 
-SQL = (Path(__file__).parent.parent / "sql" / "articles.sql").read_text(encoding="utf-8")
+SQL = (
+    Path(__file__).parents[1] / "sql" / "adapters" / "tricoteuses" / "articles.sql"
+).read_text(encoding="utf-8")
 
 
 def construire(lignes):
