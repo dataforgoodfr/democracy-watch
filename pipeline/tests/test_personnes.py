@@ -10,7 +10,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-ROOT = Path(__file__).parent.parent
+ROOT = Path(__file__).parents[2]
 ADAPTERS = ROOT / "pipeline" / "sql" / "adapters" / "tricoteuses"
 
 # Le modèle n'est pas encore dans git : en attendant, copie locale dans data/, sinon on saute.

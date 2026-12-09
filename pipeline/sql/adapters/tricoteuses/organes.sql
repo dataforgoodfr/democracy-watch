@@ -22,7 +22,6 @@
 INSERT INTO imports (source, jeu_de_donnees, statut, version_chargeur)
 VALUES ('assemblee', 'canutes_organes', 'en_cours', 'organes.sql');
 
--- OR REPLACE : personnes.sql crée la même table temporaire dans la même session.
 CREATE OR REPLACE TEMP TABLE id_import AS
   SELECT max(id) AS id FROM imports WHERE jeu_de_donnees = 'canutes_organes';
 
@@ -31,7 +30,7 @@ CREATE OR REPLACE TEMP TABLE id_import AS
 
 -- canutes range les circonscriptions avec les organes (6 555 lignes), mais
 -- le modèle les met dans une autre table, hors périmètre : on les écarte.
-CREATE TEMP TABLE src_organes AS
+CREATE OR REPLACE TEMP TABLE src_organes AS
 SELECT
   uid,
   json_extract_string(data, '$.codeType') AS type,
@@ -74,7 +73,7 @@ SELECT
 FROM src_organes;
 
 -- uid -> id, aussi utile pour les amendements (#60).
-CREATE TEMP TABLE id_organes AS SELECT uid, id, type FROM organes;
+CREATE OR REPLACE TEMP TABLE id_organes AS SELECT uid, id, type FROM organes;
 
 
 -- 4. GROUPES POLITIQUES (sous-table d'organes, même id)

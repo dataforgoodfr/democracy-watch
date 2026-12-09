@@ -21,14 +21,13 @@
 INSERT INTO imports (source, jeu_de_donnees, statut, version_chargeur)
 VALUES ('assemblee', 'canutes_personnes', 'en_cours', 'personnes.sql');
 
--- OR REPLACE : organes.sql crée la même table temporaire dans la même session.
 CREATE OR REPLACE TEMP TABLE id_import AS
   SELECT max(id) AS id FROM imports WHERE jeu_de_donnees = 'canutes_personnes';
 
 
 -- 2. SOURCE
 
-CREATE TEMP TABLE src_acteurs AS
+CREATE OR REPLACE TEMP TABLE src_acteurs AS
 SELECT
   uid,
   slug,  -- colonne de canutes, pas dans le JSON
@@ -54,7 +53,7 @@ FROM assemblee.acteurs;
 -- 'jean-besson'...). Pour eux seuls, on ajoute le numéro de l'uid ('jean-besson-494').
 -- CHOIX : pas de photo_url. canutes ne donne qu'un chemin interne
 -- ('/data/photos_deputes_17/...'), que le modèle refuse car ce n'est pas une URL.
-CREATE TEMP TABLE pers AS
+CREATE OR REPLACE TEMP TABLE pers AS
 WITH nettoye AS (
   SELECT
     uid,
@@ -83,7 +82,7 @@ SELECT id, slug, nom, prenom, civilite, date_naissance, lieu_naissance, date_dec
 FROM pers;
 
 -- uid -> id, aussi utile pour les amendements (#60).
-CREATE TEMP TABLE id_personnes AS SELECT uid, id FROM pers;
+CREATE OR REPLACE TEMP TABLE id_personnes AS SELECT uid, id FROM pers;
 
 
 -- 4. IDENTIFIANTS
