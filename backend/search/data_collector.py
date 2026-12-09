@@ -131,4 +131,7 @@ class DataCollectorDuckDb:
 
 
 if __name__ == "__main__":
-    pass
+    db_path = "./clair_dw_model_zstd.duckdb"
+    data_collector = DataCollectorDuckDb(db_path=db_path)
+    dossiers = data_collector.collect_dossiers()
+    print(dossiers[0])
