@@ -44,3 +44,19 @@ Secrets en variables d'environnement au démarrage (`ducklake-lecture` pour l'AP
 pour la pipeline, et `s3`), et `connect()` joint le Postgres directement (`base-rw:5432`).
 
 Ce fonctionnement n'est pas encore tout à fait décidé (#207).
+
+## Où est la configuration
+
+L'infrastructure n'est pas dans ce dépôt : elle est déclarée dans le dépôt de la plateforme
+D4G, [`d4g-projects-gitops`](https://source.dataforgood.fr/dataforgoodfr/d4g-projects-gitops)
+(Forgejo), dossier `apps-projets/projet-democracy-watch/ducklake/` : le Postgres, la base
+`ducklake_catalog`, le compte `ducklake_lecture` et le bucket. Toute modification passe par une
+pull request sur ce dépôt, relue et mergée par l'équipe plateforme.
+
+Les Secrets viennent de trois endroits :
+
+| Secret | Contenu | Créé par |
+|---|---|---|
+| `base-app` | compte `app` (écriture) | Postgres, automatiquement |
+| `s3` | clé S3 du projet | la plateforme D4G |
+| `ducklake-lecture` | compte `ducklake_lecture` (lecture) | une note Vaultwarden de la collection Dev du projet, copiée dans le cluster |
