@@ -1,0 +1,24 @@
+Tester la visionneuse de l'évaluation (branche epic-3/viewer)
+=============================================================
+
+Depuis un clone du repo, à la racine :
+
+    git fetch origin
+    git switch epic-3/viewer
+    uv sync
+    uv run python -m scripts.eval_corpus download
+    uv run uvicorn projection.tools.viewer.app:app --port 8766
+
+Puis ouvrir http://localhost:8766 : identity, regex_v0 et regex_v1 y apparaissent.
+
+Notes
+-----
+
+- Corpus : `download` récupère depuis Hugging Face le split dev dans la version fixée par
+  projection/eval/manifest.json. Une seule fois suffit. Si le jeu de données est privé, se
+  connecter d'abord avec `uv run hf auth login`.
+- La première ouverture d'un algorithme est lente : ses prédictions sont calculées à la demande,
+  puis gardées en mémoire tant que le serveur tourne.
+- Pour les scores seuls, sans la visionneuse :
+
+      uv run python -m projection.eval.run

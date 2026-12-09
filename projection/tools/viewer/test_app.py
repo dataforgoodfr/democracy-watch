@@ -122,3 +122,14 @@ def test_single_prediction_forces_adoption_and_adds_parent(monkeypatch):
     monkeypatch.setattr(Identity, "predict", lambda self, entree, a: seen.append(a) or entree)
     viewer.single_prediction("identity", step["id"], "S1")
     assert [(a["uid"], a["sort"]) for a in seen[0]] == [("A1", "Adopté"), ("S1", "Adopté")]
+
+
+def test_versions_regex_v1_first_then_production(monkeypatch):
+    names = ["regex_v0", "identity", "regex_v1"]
+    monkeypatch.setattr(viewer, "algorithms", lambda: dict.fromkeys(names))
+    assert viewer.versions() == ["regex_v1", "identity", "regex_v0"]
+
+
+def test_versions_production_first_without_regex_v1(monkeypatch):
+    monkeypatch.setattr(viewer, "algorithms", lambda: dict.fromkeys(["regex_v0", "identity"]))
+    assert viewer.versions() == ["identity", "regex_v0"]

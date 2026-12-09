@@ -24,6 +24,7 @@ from projection.eval.metrics.text import normalize, number_key
 from projection.eval.run import load_steps
 
 SPLIT = "dev"
+DEFAULT = "regex_v1"  # l'algorithme affiché à l'ouverture, s'il existe ; sinon la prod
 WORD = re.compile(r"\S+\s*")  # un mot et les blancs qui le suivent (dont les fins d'alinéa)
 TAG = re.compile(r"<[^>]+>")
 TARGET = re.compile(r"^ART\.\s+(.+)$")  # « ART. 5 BIS » ; « APRÈS ART. 5 » vise un article créé
@@ -145,8 +146,8 @@ def page():
 
 @app.get("/api/versions")
 def versions():
-    """Les algorithmes, la prod en premier."""
-    return sorted(algorithms(), key=lambda name: (name != PRODUCTION, name))
+    """Les algorithmes : celui par défaut en premier (la page affiche le premier), puis la prod."""
+    return sorted(algorithms(), key=lambda name: (name != DEFAULT, name != PRODUCTION, name))
 
 
 @cache
