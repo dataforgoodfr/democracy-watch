@@ -16,6 +16,14 @@ import pytest
 PIPELINE_SQL_DIR = Path(__file__).resolve().parents[1] / "sql"
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 
+# Scripts de référentiel du modèle interne (tables de correspondance statiques)
+# exécutés avant les adaptateurs qui s'y appuient (ex. `amendements.sql` -> `denouement_libelles`).
+REFERENCE_MODEL_SQL = (
+    PIPELINE_SQL_DIR / "model" / "legal" / "denouement_libelles.sql",
+)
+# Tables pré-remplies par ces scripts de référentiel (non vides par construction).
+SEEDED_TABLES = {"denouement_libelles"}
+
 # TODO (pour les futurs contributeurs ajoutant de nouveaux fichiers SQL) :
 # - Nouvel adaptateur `pipeline/sql/adapters/<source>/<nom_table>.sql` :
 #   s'assurer que le script crée `main.<nom_table>` et compléter
@@ -24,8 +32,9 @@ FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 # - Nouveau contrôle qualité `pipeline/sql/checks/<source>/*.sql` :
 #   pris en compte automatiquement via EXPLAIN après exécution des adaptateurs de la source.
 # - Nouveau modèle interne `pipeline/sql/model/**/*.sql` :
-#   exécuté automatiquement par ordre alphabétique ; si un ordre explicite entre tables du
-#   modèle devient nécessaire, adapter `test_model_sql_dry_run_on_empty_tables` en conséquence.
+#   exécuté automatiquement par ordre alphabétique ; si un script est une table de
+#   référentiel lue par un adaptateur, l'ajouter à `REFERENCE_MODEL_SQL` (et à
+#   `SEEDED_TABLES` s'il insère des lignes de référence).
 
 
 def _discover_adapter_sql() -> list[Path]:
@@ -51,6 +60,12 @@ def _load_source_schema(con: duckdb.DuckDBPyConnection, source: str) -> None:
     con.execute(schema_path.read_text(encoding="utf-8"))
 
 
+def _load_reference_models(con: duckdb.DuckDBPyConnection) -> None:
+    """Charge les tables de référentiel statiques requises par les adaptateurs."""
+    for model_path in REFERENCE_MODEL_SQL:
+        con.execute(model_path.read_text(encoding="utf-8"))
+
+
 @pytest.mark.parametrize(
     "sql_path",
     _discover_adapter_sql(),
@@ -66,6 +81,7 @@ def test_adapter_sql_dry_run_on_empty_tables(sql_path: Path) -> None:
     # types et COMMENT ON sans jamais toucher aux bases partagées.
     with duckdb.connect(":memory:") as con:
         _load_source_schema(con, source)
+        _load_reference_models(con)
         con.execute(sql_path.read_text(encoding="utf-8"))
 
         columns = con.execute(
@@ -88,16 +104,21 @@ def test_model_sql_dry_run_on_empty_tables() -> None:
     if not model_files:
         return
 
-    # Le modèle interne s'appuie sur les tables produites par les adaptateurs : on charge donc
-    # tous les schémas sources puis tous les adaptateurs avant d'exécuter `model/**/*.sql`.
+    reference_set = set(REFERENCE_MODEL_SQL)
+    derived_model_files = [path for path in model_files if path not in reference_set]
+
+    # Les tables de référentiel statiques sont chargées avant les adaptateurs qui les lisent ;
+    # les autres tables du modèle interne s'exécutent ensuite sur les adaptateurs.
     with duckdb.connect(":memory:") as con:
         for schema_path in sorted(FIXTURES_DIR.glob("*_schema.sql")):
             con.execute(schema_path.read_text(encoding="utf-8"))
 
+        _load_reference_models(con)
+
         for adapter_path in _discover_adapter_sql():
             con.execute(adapter_path.read_text(encoding="utf-8"))
 
-        for model_path in model_files:
+        for model_path in derived_model_files:
             con.execute(model_path.read_text(encoding="utf-8"))
 
         created_tables = {
@@ -109,7 +130,10 @@ def test_model_sql_dry_run_on_empty_tables() -> None:
 
         for table_name in sorted(created_tables):
             row_count = con.execute(f'SELECT COUNT(*) FROM "{table_name}"').fetchone()
-            assert row_count == (0,)
+            if table_name in SEEDED_TABLES:
+                assert row_count is not None and row_count[0] > 0
+            else:
+                assert row_count == (0,)
 
 
 @pytest.mark.parametrize(
@@ -123,6 +147,7 @@ def test_check_sql_explain_on_empty_tables(sql_path: Path) -> None:
 
     with duckdb.connect(":memory:") as con:
         _load_source_schema(con, source)
+        _load_reference_models(con)
 
         # Les contrôles qualité interrogent les tables produites par les adaptateurs de la source.
         for adapter_path in sorted((PIPELINE_SQL_DIR / "adapters" / source).glob("*.sql")):

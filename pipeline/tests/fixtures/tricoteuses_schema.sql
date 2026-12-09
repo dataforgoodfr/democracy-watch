@@ -3,7 +3,7 @@
 -- TODO (futurs modèles Tricoteuses / Canutes) :
 -- - Lors de l'ajout d'un nouveau script SQL dans `pipeline/sql/adapters/tricoteuses/`,
 --   ajouter ici (ou compléter) les définitions `CREATE TABLE` vides des tables et
---   colonnes sources nécessaires (par exemple `assemblee.acteurs`, `assemblee.amendements`,
+--   colonnes sources nécessaires (par exemple `assemblee.acteurs`,
 --   `assemblee.deputes_signataires_amendements`, `assemblee.scrutins`).
 -- - Ne jamais insérer de données réelles : ce fichier ne doit contenir que du DDL vide.
 -- - Pour une autre source (ex. `pipeline/sql/adapters/clair/`), créer un fichier dédié
@@ -11,6 +11,12 @@
 
 CREATE SCHEMA IF NOT EXISTS assemblee;
 CREATE SCHEMA IF NOT EXISTS tisseuse;
+
+CREATE TABLE assemblee.amendements (
+    uid VARCHAR,
+    data VARCHAR,
+    legislature INTEGER
+);
 
 CREATE TABLE assemblee.dossiers (
     uid VARCHAR,
