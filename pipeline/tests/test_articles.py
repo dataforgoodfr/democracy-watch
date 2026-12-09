@@ -123,6 +123,21 @@ def test_tirets_apres_numero():  # cas réel : « 3– l'organisation… »
     assert numeros(res) == [1, 2, 3, 4, 5] and res[2][1] == "– l’organisation ;"
 
 
+def test_signe_moins_et_trait_d_union_apres_numero():
+    """« 2− Après » (signe moins) et « 3‑ le mot » (trait d'union + espace) sont des alinéas."""
+    res = alineas_de("1Le code est modifié : 2− Après le mot ; 3‑ le mot est remplacé. 4Fin.")
+    assert numeros(res) == [1, 2, 3, 4]
+    assert res[1] == (2, "− Après le mot ;")
+    assert res[2] == (3, "‑ le mot est remplacé.")
+
+
+def test_reference_avec_trait_d_union_non_decoupee():
+    """« 2‑1 » est une référence (article 2‑1), pas l'alinéa 2."""
+    res = alineas_de("1Vu l’article 2‑1 du code. 2Fin.")
+    assert numeros(res) == [1, 2]
+    assert res[0] == (1, "Vu l’article 2‑1 du code.")
+
+
 def test_guillemets_apres_numero():  # cas réel : « 9« Section 1 ter 10« Du mariage forcé »
     """« 9« Section » donne l'alinéa 9, qui commence par « « »."""
     debut = " ".join(f"{i}Texte {i}." for i in range(1, 9))
@@ -215,6 +230,22 @@ def test_article_supprime():
     )
     res = dict(con.execute("SELECT item_id, supprime FROM articles").fetchall())
     assert res == {"s1": True, "s2": True, "s3": True, "p1": False, "n1": False}
+
+
+def test_article_supprime_variantes_navette():
+    """« (Suppression conforme) » et « (Article nouveau‑supprimé …) » sont des suppressions."""
+    con = construire(
+        [
+            {"item_id": "s1", "content": "(Suppression conforme)"},
+            {
+                "item_id": "s2",
+                "content": "(Article nouveau‑supprimé non transmis par le Sénat)",
+            },
+            {"item_id": "n1", "content": "(Non modifié)"},
+        ]
+    )
+    res = dict(con.execute("SELECT item_id, supprime FROM articles").fetchall())
+    assert res == {"s1": True, "s2": True, "n1": False}
 
 
 def test_rang_ordre_de_lecture():
