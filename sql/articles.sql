@@ -31,8 +31,10 @@ WITH base AS (
         -- Numéro d'article décomposé pour pouvoir le trier : « 3 bis A » = 3 / bis / A
         TRY_CAST(regexp_extract(article_number, '^(\d+)', 1) AS INTEGER) AS num,
         coalesce(list_position(
-            ['bis','ter','quater','quinquies','sexies','septies','octies','novies',
-             'decies','undecies','duodecies'],
+            ['bis','ter','quater','quinquies','sexies','septies','octies','nonies',
+             'decies','undecies','duodecies','terdecies','quaterdecies','quindecies',
+             'sexdecies','septdecies','octodecies','novodecies','vicies','unvicies',
+             'duovicies','tervicies','quatervicies','quinvicies'],
             regexp_extract(article_number, '^\d+ (\w+)', 1)), 0) AS multiplicatif,
         regexp_extract(article_number, '([A-Z]+)$', 1) AS lettres
     FROM tisseuse.assemblee_text_search
@@ -92,7 +94,9 @@ CREATE OR REPLACE TEMP TABLE _candidats AS
 WITH marque AS (
     SELECT id,
            regexp_replace(
-               regexp_replace(content, '(\d+)(er|ère|re|e|ème|nd|nde)\b', '\1' || chr(1) || '\2', 'g'),
+               -- L'ordinal doit être suivi d'autre chose qu'une lettre, un chiffre ou « ) » :
+               -- « 10e) » est l'alinéa 10 suivi du point de liste « e) », pas l'ordinal « 10e ».
+               regexp_replace(content, '(\d+)(er|ère|re|e|ème|nd|nde)([^\p{L}\d)]|$)', '\1' || chr(1) || '\2\3', 'g'),
                '(^|\s)(\d+)([^\s\d])',
                '\1' || chr(2) || '\2' || chr(3) || '\3',
                'g') AS t

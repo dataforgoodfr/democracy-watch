@@ -140,6 +140,13 @@ def test_annee_avec_point_non_decoupee():  # « 2026. » ne doit pas être pris 
     assert "2026. Suite." in res[18][1] and res[19][1] == "Alinéa vingt."
 
 
+def test_point_de_liste_e_apres_numero():  # « 10e) » = alinéa 10 + point de liste « e) »
+    """« 10e) » donne l'alinéa 10, qui commence par « e) » : ce n'est pas l'ordinal « 10e »."""
+    res = alineas_de("1Vu. 2Vu. 3Vu. 4Vu. 5a) A ; 6b) B ; 7c) C ; 8d) D ; 9Texte. 10e) E ; 11Fin.")
+    assert numeros(res) == list(range(1, 12))
+    assert res[9] == (10, "e) E ;")
+
+
 def test_article_sans_numeros_un_seul_enregistrement():
     """Un article sans numéros (résolution avec des « 1° … 2° ») n'est pas découpé."""
     texte = (
@@ -208,13 +215,37 @@ def test_article_supprime():
 
 
 def test_rang_ordre_de_lecture():
-    """Ordre : liminaire, 1, 2, 2 bis, 3 A, 3, 3 bis A, 3 bis, 10."""
-    nums = ["10", "3", "3 bis", "3 bis A", "2 bis", "liminaire", "1", "2", "3 A"]
+    """Ordre : liminaire, 1, 2, 2 bis, 3 A, 3, 3 bis A, 3 bis, 3 nonies, 3 quinvicies, 10."""
+    nums = [
+        "10",
+        "3 quinvicies",
+        "3",
+        "3 nonies",
+        "3 bis",
+        "3 bis A",
+        "2 bis",
+        "liminaire",
+        "1",
+        "2",
+        "3 A",
+    ]
     con = construire(
         [{"item_id": "x" + n.replace(" ", "_"), "numero": n, "content": "t"} for n in nums]
     )
     ordre = [r[0] for r in con.execute("SELECT numero FROM articles ORDER BY rang").fetchall()]
-    assert ordre == ["liminaire", "1", "2", "2 bis", "3 A", "3", "3 bis A", "3 bis", "10"]
+    assert ordre == [
+        "liminaire",
+        "1",
+        "2",
+        "2 bis",
+        "3 A",
+        "3",
+        "3 bis A",
+        "3 bis",
+        "3 nonies",
+        "3 quinvicies",
+        "10",
+    ]
 
 
 def test_rang_recommence_pour_chaque_document():
