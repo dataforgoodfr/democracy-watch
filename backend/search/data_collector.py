@@ -14,6 +14,9 @@ class DataCollectorDuckDb:
         """
         Arguments:
             db_path: Path du dumb .duckdb
+
+        Returns:
+            None
         """
         self.conn = duckdb.connect(str(db_path), read_only=True)
 
