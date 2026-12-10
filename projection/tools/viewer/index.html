@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visionneuse de l'évaluation</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --fond: #fff; --fond2: #f6f6f6; --trait: #ddd; --texte: #161616; --discret: #666; --action: #000091; --choisi: #e3e3fd;
+  --plus: #b8f0c8; --moins: #fbc9c9;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --fond: #1c1c1e; --fond2: #27272a; --trait: #3f3f46; --texte: #eee; --discret: #aaa; --action: #a9a9ff; --choisi: #33335e;
+  --plus: #1d5a33; --moins: #6b2424;
+} }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--fond); color: var(--texte); font: 14px/1.5 system-ui, sans-serif; display: flex; flex-direction: column; }
+header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--trait); }
+h1 { font-size: 15px; margin: 0; }
+h2 { font-size: 14px; margin: 16px 0 6px; }
+.note { color: var(--discret); font-size: 12px; }
+select, input, button { font: inherit; color: inherit; background: var(--fond); border: 1px solid var(--trait); border-radius: 4px; padding: 3px 6px; }
+main { flex: 1; display: grid; grid-template-columns: 260px 160px 170px minmax(0, 1fr); min-height: 0; }
+.col { overflow: auto; border-right: 1px solid var(--trait); min-height: 0; }
+.filtres { position: sticky; top: 0; background: var(--fond); padding: 8px; border-bottom: 1px solid var(--trait); display: flex; flex-direction: column; gap: 6px; }
+.filtres input[type=search] { width: 100%; }
+ul { list-style: none; margin: 0; padding: 0; }
+li button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--trait); border-radius: 0; padding: 6px 8px; background: none; cursor: pointer; }
+li button:hover { background: var(--fond2); }
+li button[aria-current=true] { background: var(--choisi); }
+.sous { display: block; color: var(--discret); font-size: 12px; }
+.badge { display: inline-block; border-radius: 3px; padding: 0 5px; font-size: 11px; background: var(--fond2); }
+#detail { padding: 12px 16px; overflow: auto; min-height: 0; }
+.panneaux { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.texte { white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--trait); border-radius: 4px; padding: 8px; font-family: Georgia, serif; line-height: 1.6; }
+ins { background: var(--plus); text-decoration: none; }
+del { background: var(--moins); }
+.replie { color: var(--action); cursor: pointer; background: none; border: 0; padding: 0; font-family: system-ui, sans-serif; font-size: 12px; }
+details { border: 1px solid var(--trait); border-radius: 4px; padding: 4px 8px; margin-bottom: 4px; }
+summary { cursor: pointer; }
+.dispositif { white-space: pre-wrap; overflow-wrap: anywhere; font-family: Georgia, serif; margin: 6px 0; border-left: 3px solid var(--action); padding: 8px 12px; background: var(--fond2); border-radius: 0 4px 4px 0; }
+.erreur { color: #c9191e; }
+.comparaison { border-collapse: collapse; margin: 8px 0; }
+.comparaison th, .comparaison td { border-bottom: 1px solid var(--trait); padding: 4px 10px; text-align: right; white-space: nowrap; }
+.comparaison th:first-child, .comparaison td:first-child { text-align: left; }
+.comparaison tbody tr { cursor: pointer; }
+.comparaison tbody tr:hover { background: var(--fond2); }
+.comparaison tr[aria-current=true] { background: var(--choisi); }
+.comparaison .meilleur { font-weight: 700; }
+.defile { overflow-x: auto; }
+@media (max-width: 900px) {
+  main { display: block; overflow: auto; }
+  .col { max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--trait); }
+  .panneaux { grid-template-columns: minmax(0, 1fr); }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Visionneuse de l'évaluation</h1>
+  <label>Algorithme <select id="version"></select></label>
+  <button id="voir-comparaison">Comparer les algorithmes</button>
+  <span class="note">Jeu de développement seulement. Prédictions calculées au premier affichage : patience.</span>
+</header>
+<main>
+  <div class="col">
+    <div class="filtres">
+      <input id="recherche" type="search" placeholder="Chercher un texte…" aria-label="Chercher un texte">
+      <select id="filtre-etape" aria-label="Filtrer par étape">
+        <option value="">Commission et séance</option><option value="commission">Commission</option><option value="seance">Séance</option>
+      </select>
+    </div>
+    <ul id="etapes"></ul>
+  </div>
+  <div class="col">
+    <div class="filtres">
+      <select id="filtre-categorie" aria-label="Filtrer par résultat">
+        <option value="">Tous les résultats</option><option value="exact">exact</option><option value="écart">écart</option>
+      </select>
+      <label><input id="touches" type="checkbox" checked> Articles modifiés</label>
+    </div>
+    <ul id="articles"></ul>
+  </div>
+  <div class="col">
+    <div class="filtres">
+      <select id="filtre-sort" aria-label="Filtrer par sort">
+        <option value="">Tous les amendements</option><option value="Adopté">Adoptés</option><option value="Tombé">Tombés</option><option value="Rejeté">Rejetés</option>
+      </select>
+    </div>
+    <ul id="amendements"></ul>
+  </div>
+  <div id="detail"><p class="note">Choisissez un texte, puis un article.</p></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const CONTEXTE = 25;  // mots gardés autour d'un changement quand un long passage inchangé est replié
+const etat = {etapes: [], etape: null, articles: [], article: null, amendements: [], amendement: null, jeton: 0};
+
+async function api(chemin, params) {
+  const reponse = await fetch(`${chemin}?${new URLSearchParams(params)}`);
+  if (!reponse.ok) throw new Error(`${reponse.status} ${await reponse.text()}`);
+  return reponse.json();
+}
+function el(tag, attributs = {}, ...enfants) {
+  const noeud = document.createElement(tag);
+  for (const [k, v] of Object.entries(attributs)) {
+    if (k === "onclick") noeud.onclick = v;
+    else if (k === "text") noeud.textContent = v;
+    else if (v !== null && v !== undefined) noeud.setAttribute(k, v);
+  }
+  noeud.append(...enfants);
+  return noeud;
+}
+// Sans cela, une requête en échec laisse la page sur « Calcul… », comme si le calcul durait.
+const erreur = e => { $("detail").replaceChildren(el("p", {class: "erreur", text: `Erreur du serveur : ${e.message || e}`})); };
+
+function repliable(texte, debut, fin) {
+  // Un long passage inchangé : on garde ses bords près des changements, le reste s'ouvre d'un clic.
+  const mots = texte.split(/(?<=\s)/);
+  const limite = (debut ? 0 : CONTEXTE) + (fin ? 0 : CONTEXTE);
+  if (mots.length <= limite + 20) return [document.createTextNode(texte)];
+  const avant = debut ? "" : mots.slice(0, CONTEXTE).join("");
+  const apres = fin ? "" : mots.slice(-CONTEXTE).join("");
+  const milieu = mots.slice(debut ? 0 : CONTEXTE, fin ? mots.length : -CONTEXTE).join("");
+  const bouton = el("button", {class: "replie", text: `[… ${mots.length - limite} mots inchangés …]`});
+  bouton.onclick = () => bouton.replaceWith(document.createTextNode(milieu));
+  return [document.createTextNode(avant), bouton, document.createTextNode(apres)];
+}
+function rendreSegments(segments) {
+  const boite = el("div", {class: "texte"});
+  if (!segments.length) boite.append(el("span", {class: "note", text: "(vide)"}));
+  segments.forEach((s, i) => {
+    if (s.t === "=") boite.append(...repliable(s.s, i === 0, i === segments.length - 1));
+    else boite.append(el(s.t === "+" ? "ins" : "del", {text: s.s}));
+  });
+  return boite;
+}
+const libelleArticle = a => a.exact ? "exact" : "écart";
+const pourcent = v => v == null ? "—" : (100 * v).toFixed(1);
+
+// [sous-ensemble, métrique, score, intitulé]
+const COLONNES_COMPARAISON = [
+  ["changed", "identical", "identical", "modifiés : identiques %"], ["changed", "presence", "presence", "modifiés : présents %"],
+  ["changed", "words", "f1", "modifiés : F1 mots %"], ["all", "identical", "identical", "tous : identiques %"],
+  ["unchanged", "identical", "identical", "inchangés : identiques %"]];
+async function afficherComparaison() {
+  $("detail").replaceChildren(el("p", {class: "note", text: "Calcul de tous les algorithmes sur le jeu de développement…"}));
+  const scores = await api("/api/comparaison", {});
+  const valeur = (s, [sous, metrique, cle]) => s[sous][metrique]?.[cle]?.mean;
+  const lignes = Object.entries(scores);
+  const meilleur = COLONNES_COMPARAISON.map(c => Math.max(...lignes.map(([, s]) => valeur(s, c) ?? -1)));
+  const table = el("table", {class: "comparaison"},
+    el("thead", {}, el("tr", {}, ...["algorithme", "articles modifiés", ...COLONNES_COMPARAISON.map(c => c[3])].map(t => el("th", {text: t})))),
+    el("tbody", {}, ...lignes.map(([nom, s]) => el("tr", {"aria-current": nom === $("version").value,
+        onclick: () => { $("version").value = nom; $("version").onchange(); afficherComparaison().catch(erreur); }},
+      el("td", {text: nom}), el("td", {text: s.changed.articles}),
+      ...COLONNES_COMPARAISON.map((c, i) => el("td", {text: pourcent(valeur(s, c)), class: valeur(s, c) === meilleur[i] ? "meilleur" : ""}))))));
+  $("detail").replaceChildren(el("h2", {text: "Comparaison des algorithmes"}), el("div", {class: "defile"}, table),
+    el("p", {class: "note", text: "Moyennes par article, jeu de développement hors textes budgétaires. En gras, la meilleure valeur. Cliquer une ligne choisit l'algorithme."}));
+}
+
+async function chargerVersions() {
+  const versions = await api("/api/versions", {});
+  $("version").replaceChildren(...versions.map(v => el("option", {value: v, text: v})));
+  await chargerEtapes();
+}
+async function chargerEtapes() {
+  $("etapes").replaceChildren(el("li", {class: "note", style: "padding:8px", text: "Calcul des prédictions sur tout le corpus…"}));
+  etat.etapes = await api("/api/etapes", {version: $("version").value});
+  afficherEtapes();
+  if (etat.etape) await choisirEtape(etat.etape, etat.article);
+}
+function afficherEtapes() {
+  const q = $("recherche").value.toLowerCase(), f = $("filtre-etape").value;
+  const lignes = etat.etapes.filter(e => (!f || e.etape === f) && (!q || (e.titre || "").toLowerCase().includes(q) || e.id.toLowerCase().includes(q)));
+  $("etapes").replaceChildren(...lignes.map(e => el("li", {}, el("button", {"aria-current": e.id === etat.etape, onclick: () => choisirEtape(e.id).catch(erreur)},
+    document.createTextNode((e.titre || e.id).slice(0, 90)),
+    el("span", {class: "sous", text: `${e.etape} · ${e.adoptes} adoptés · ${e.touches} modifiés · ${e["exacts_%"] ?? "—"} % exacts`})))));
+}
+async function choisirEtape(id, article = null) {
+  etat.etape = id; etat.article = null; etat.amendements = [];
+  afficherEtapes();
+  afficherAmendements();
+  $("articles").replaceChildren(el("li", {class: "note", text: "Calcul…"}));
+  const jeton = ++etat.jeton;
+  const d = await api("/api/etape", {version: $("version").value, step: id});
+  if (jeton !== etat.jeton) return;
+  etat.articles = d.articles;
+  $("detail").replaceChildren(el("h2", {text: d.titre || id}), el("p", {class: "note", text: `${d.entree} → ${d.sortie}`}));
+  afficherArticles();
+  if (article && d.articles.some(a => a.id === article)) await choisirArticle(article);
+}
+function afficherArticles() {
+  const cat = $("filtre-categorie").value, seuls = $("touches").checked;
+  const lignes = etat.articles.filter(a => (!seuls || a.touche) && (!cat || libelleArticle(a) === cat));
+  $("articles").replaceChildren(...lignes.map(a => el("li", {}, el("button", {"aria-current": a.id === etat.article, onclick: () => choisirArticle(a.id).catch(erreur)},
+    document.createTextNode(`Art. ${a.id}${a.cree ? " (créé)" : ""}`),
+    el("span", {class: "sous"}, el("span", {class: "badge", text: libelleArticle(a)}), document.createTextNode(` F1 ${a.f1}`)),
+    el("span", {class: "sous", text: `${a.nb_amendements} amendement(s) adopté(s)`})))));
+}
+function afficherAmendements() {
+  const sort = $("filtre-sort").value;
+  const lignes = etat.amendements.filter(x => !sort || x.sort === sort);
+  const tous = etat.article ? [el("li", {}, el("button", {"aria-current": etat.amendement === null, onclick: () => choisirArticle(etat.article).catch(erreur), text: "Tous les adoptés, ensemble"}))] : [];
+  $("amendements").replaceChildren(...tous, ...lignes.map(x => el("li", {}, el("button", {"aria-current": x.uid === etat.amendement, onclick: () => choisirAmendement(x.uid).catch(erreur)},
+    document.createTextNode(x.numero + (x.parent ? " (sous-am.)" : "")),
+    el("span", {class: "sous", text: x.sort || "?"})))));
+  if (etat.article && !etat.amendements.length) $("amendements").append(el("li", {class: "note", style: "padding:8px", text: "Aucun amendement ne vise cet article."}));
+}
+function panneau(titre, note, segments) {
+  return el("section", {}, el("h2", {text: titre}), el("p", {class: "note", text: note}), rendreSegments(segments));
+}
+async function choisirArticle(id) {
+  etat.article = id; etat.amendement = null;
+  afficherArticles();
+  $("detail").replaceChildren(el("p", {class: "note", text: "Calcul…"}));
+  const jeton = ++etat.jeton;
+  const a = await api("/api/article", {version: $("version").value, step: etat.etape, article: id});
+  if (jeton !== etat.jeton) return;  // un autre clic a suivi : on n'écrase pas sa réponse
+  etat.amendements = a.amendements; etat.autresAdoptes = a.autres_adoptes;
+  afficherAmendements();
+  $("detail").replaceChildren(
+    el("h2", {text: `Article ${a.numero} : ${libelleArticle(a)} · F1 ${a.f1}`}),
+    el("p", {class: "note", text: [a.cree ? "Article créé par amendement." : "", a.officiel_supprime ? "Absent ou supprimé dans le texte officiel." : ""].join(" ")}),
+    el("div", {class: "panneaux"},
+      panneau("Ce que l'algorithme a changé", "Texte d'entrée → texte prédit", a.effet),
+      panneau("Ce qui a changé en réalité", "Texte d'entrée → texte officiel", a.reel)),
+    panneau("Écart restant", "Texte prédit → texte officiel. Barré : seulement dans la prédiction. Surligné : seulement dans le texte officiel.", a.ecart),
+    ...(a.amendements.length ? [el("h2", {text: `Amendements qui visent l'article (${a.amendements.length})`})] : []),
+    ...a.amendements.map(x => el("details", {id: `am-${x.uid}`, ...(x.sort === "Adopté" ? {open: true} : {})},
+      el("summary", {text: `${x.numero}${x.parent ? " (sous-am.)" : ""} · ${x.sort || "?"}`}),
+      el("div", {class: "dispositif", text: x.dispositif || "(sans dispositif)"}))));
+}
+async function choisirAmendement(uid) {
+  etat.amendement = uid;
+  afficherAmendements();
+  const x = etat.amendements.find(a => a.uid === uid);
+  $("detail").replaceChildren(el("p", {class: "note", text: "Calcul…"}));
+  const jeton = ++etat.jeton;
+  const r = await api("/api/amendement", {version: $("version").value, step: etat.etape, article: etat.article, uid});
+  if (jeton !== etat.jeton) return;
+  const autres = etat.autresAdoptes - (x.sort === "Adopté" ? 1 : 0);
+  $("detail").replaceChildren(
+    el("h2", {text: `Amendement ${x.numero}${x.parent ? " (sous-am.)" : ""} · ${x.sort || "?"} · article ${etat.article}`}),
+    el("p", {class: "note", text: "Appliqué seul, compté comme adopté quel que soit son sort" + (x.parent ? ", avec son amendement parent." : ".")}),
+    el("div", {class: "dispositif", text: x.dispositif || "(sans dispositif)"}),
+    r.inchange ? el("p", {class: "erreur", text: "L'algorithme ne change rien à l'article avec cet amendement."}) : "",
+    el("div", {class: "panneaux"},
+      panneau("Ce que l'amendement change", "Texte d'entrée → texte prédit avec cet amendement seul", r.effet),
+      panneau("Ce qui a changé en réalité", "Texte d'entrée → texte officiel", r.reel)),
+    autres > 0 ? el("p", {class: "note", text: `${autres} autre(s) amendement(s) adopté(s) sur cet article : le texte officiel contient aussi leurs effets.`}) : "",
+    panneau("Écart restant", "Texte avec cet amendement seul → texte officiel.", r.ecart));
+}
+$("voir-comparaison").onclick = () => afficherComparaison().catch(erreur);
+$("version").onchange = () => chargerEtapes().catch(erreur);
+$("recherche").oninput = afficherEtapes;
+$("filtre-etape").onchange = afficherEtapes;
+$("filtre-categorie").onchange = afficherArticles;
+$("touches").onchange = afficherArticles;
+$("filtre-sort").onchange = afficherAmendements;
+chargerVersions().catch(erreur);
+</script>
+</body>
+</html>
