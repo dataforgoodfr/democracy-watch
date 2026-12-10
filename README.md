@@ -3,15 +3,16 @@
 Outil Data For Good pour aider les chargés de plaidoyer associatifs à suivre le travail
 parlementaire : textes, articles, amendements, groupes et votes.
 
-Pour contribuer, lire [CONTRIBUTING.md](CONTRIBUTING.md).
+Pour contribuer, lire [CONTRIBUTING.md](CONTRIBUTING.md). Pour faire tourner le projet,
+lancer les tests et modifier le code : [LOCAL_DEV.md](LOCAL_DEV.md).
 
 ## Installation
 
-Prérequis : [uv](https://docs.astral.sh/uv/).
+Prérequis : [uv](https://docs.astral.sh/uv/). Depuis la racine, sur macOS ou Linux avec Git et Make :
 
 ```bash
+make setup                     # installe prek si nécessaire et active les hooks Git
 uv sync                        # Python, venv et dépendances
-uv run pre-commit install      # lance les vérifications à chaque commit
 uv run pytest                  # tests
 ```
 
@@ -21,7 +22,7 @@ La base Postgres (copie du dump CLAIR) est partagée et hébergée. Copier `.env
 (ignoré par git) et le compléter, puis lancer les scripts avec `uv run --env-file .env …`.
 
 ```python
-from democracy_watch.db import connect
+from backend.utils.db import connect
 
 with connect() as conn:  # lecture seule par défaut ; connect(read_only=False) pour écrire
     conn.execute("SELECT count(*) FROM public.amendements").fetchone()
@@ -33,7 +34,7 @@ Les données publiées par la pipeline sont dans le DuckLake : pour les lire, vo
 ## Logging
 
 ```python
-from democracy_watch.log import get_logger
+from backend.utils.log import get_logger
 
 log = get_logger(__name__)
 log.info("%s amendements lus", count)
@@ -93,9 +94,15 @@ leur push suivant.
 
 ## Vérifications
 
-`pre-commit` tourne à chaque commit et en CI : ruff (lint et format), ty (types),
-detect-secrets, et des contrôles d'hygiène (gros fichiers, clés privées, commit sur `main`…).
+Les hooks de `.pre-commit-config.yaml` tournent via `prek` :
+
+- **Commit** : hygiène des fichiers, detect-secrets, ty.
+- **Après le commit** : reformatage des fichiers du commit, laissé non commité.
+- **Push** : ruff, sqruff (SQL), ty, pytest, et tous les contrôles du frontend, sans correction.
 
 ```bash
-uv run pre-commit run --all-files
+uv run prek run --all-files                         # étape commit
+uv run prek run --all-files --hook-stage pre-push   # étape push
 ```
+
+Détails et formatage à l'enregistrement : [LOCAL_DEV.md](LOCAL_DEV.md#hooks-et-formatage).
