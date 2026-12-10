@@ -136,8 +136,16 @@ venv.bak/
 .spyderproject
 .spyproject
 
-# VS Code
-.vscode
+# Éditeurs : seuls les réglages partagés (formatage à l'enregistrement) sont suivis
+**/.vscode/*
+!**/.vscode/settings.json
+!**/.vscode/extensions.json
+**/.zed/*
+!/.zed/settings.json
+**/.idea/*
+!/.idea/externalDependencies.xml
+!/.idea/prettier.xml
+!/.idea/watcherTasks.xml
 
 # Rope project settings
 .ropeproject
