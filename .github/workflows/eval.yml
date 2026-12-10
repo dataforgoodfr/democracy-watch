@@ -41,6 +41,8 @@ jobs:
         run: uv run python -m scripts.eval_corpus download --split "$SPLIT"
 
       - name: Evaluate
+        # bash avec pipefail : un plantage de l'évaluation fait échouer l'étape malgré `| tee`
+        shell: bash
         run: |
           uv run python -m projection.eval.run --split "$SPLIT" --jsonl scores.jsonl | tee eval.txt
           {
@@ -53,12 +55,13 @@ jobs:
       - name: Publish the scores to Hugging Face
         if: ${{ env.HF_TOKEN != '' }}
         # Le nom et la version du corpus (manifeste) séparent les scores de corpus différents
-        # Une ligne par algorithme et sous-ensemble ; on y ajoute la branche et le commit
+        # Une ligne par algorithme et sous-ensemble ; on y ajoute la date de soumission (pour trier
+        # du plus récent au plus ancien), la branche et le commit
         run: |
           CORPUS=$(jq -r .nom projection/eval/manifest.json)
           VERSION=$(jq -r '.version[:8]' projection/eval/manifest.json)
           jq -c --arg branch "$BRANCH" --arg commit "$COMMIT" \
-            '{corpus, version, split, branch: $branch, commit: $commit} + .' \
+            '{date: (now | todate), corpus, version, split, branch: $branch, commit: $commit} + .' \
             scores.jsonl > published.jsonl
           uv run hf upload DataForGood/democracy-watch-projection-eval-results published.jsonl \
             "scores/$CORPUS/$VERSION/$SPLIT/$BRANCH/$COMMIT.jsonl" --repo-type dataset \
