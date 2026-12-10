@@ -1,0 +1,50 @@
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
+import httpx
+from anyio import CancelScope
+from fastapi import APIRouter, Depends, FastAPI
+
+from .core.config import Settings
+from .core.errors import ERROR_RESPONSES, install_error_handlers
+from .core.health import router as health_router
+from .core.removed_parameters import reject_removed_parameters
+from .core.security import require_access
+
+
+def create_app(config: Settings | None = None) -> FastAPI:
+    config = config if config is not None else Settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+        app.state.database = None
+        app.state.meili = None
+        try:
+            if config.MEILISEARCH_URL:
+                key = config.MEILISEARCH_API_KEY
+                app.state.meili = httpx.AsyncClient(
+                    base_url=config.MEILISEARCH_URL,
+                    headers={"Authorization": f"Bearer {key.get_secret_value()}"} if key else {},
+                    timeout=config.MEILISEARCH_TIMEOUT,
+                )
+            yield
+        finally:
+            meili, app.state.meili = app.state.meili, None
+            with CancelScope(shield=True):
+                if meili is not None:
+                    await meili.aclose()
+
+    app = FastAPI(title=config.PROJECT_NAME, version=config.VERSION, lifespan=lifespan)
+    app.state.settings = config
+    install_error_handlers(app)
+    app.include_router(health_router)
+    api = APIRouter(
+        prefix="/api/v0",
+        dependencies=[Depends(require_access), Depends(reject_removed_parameters)],
+        responses=ERROR_RESPONSES,
+    )
+    app.include_router(api)
+    return app
+
+
+app = create_app()
