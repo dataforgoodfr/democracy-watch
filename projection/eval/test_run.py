@@ -28,7 +28,7 @@ def built(monkeypatch, tmp_path):
     steps = [step("D1", "dev"), step("D2", "dev", True), step("D3", "test")]
     for split, path in corpora.items():
         path.write_text("".join(json.dumps(s) + "\n" for s in steps if s["split"] == split))
-    (tmp_path / "manifest.json").write_text(json.dumps({"version": "abcdef0123"}))
+    (tmp_path / "manifest.json").write_text(json.dumps({"nom": "corpus", "version": "abcdef0123"}))
     monkeypatch.setattr(corpus, "CORPORA", corpora)
     monkeypatch.setattr(corpus, "MANIFEST", tmp_path / "manifest.json")
     return tmp_path
@@ -87,6 +87,16 @@ def test_main(built, capsys):
     results = json.loads((built / "results.json").read_text())
     assert "identity" in results
     assert results["identity"]["changed"]["scores"]["identical"]["identical"]["mean"] == 0.0
+
+
+def test_main_jsonl(built):
+    run.main(["identity", "--jsonl", str(built / "scores.jsonl")])
+    rows = [json.loads(line) for line in (built / "scores.jsonl").read_text().splitlines()]
+    changed = next(row for row in rows if row["subset"] == "changed")
+    assert changed["corpus"] == "corpus" and changed["version"] == "abcdef01"
+    assert changed["split"] == "dev" and changed["algorithm"] == "identity"
+    assert changed["identical"] == 0.0 and "words_f1" in changed
+    assert {row["subset"] for row in rows} == {"changed", "all", "unchanged"}
 
 
 def test_missing_corpus(built):
