@@ -5,7 +5,7 @@ elles s'appliquent ici aussi). Lancez votre agent depuis `frontend/`.
 
 ## Stack
 
-Nuxt 4 + Nuxt UI 4 (Tailwind 4) + Pinia + Vitest (+ `@nuxt/test-utils`, Playwright) + oxlint + Prettier. Interface en français. Code en anglais.
+Nuxt 4 + Tailwind 4 + Pinia + Vitest (+ `@nuxt/test-utils`, Playwright) + oxlint + Prettier. Interface en français. Code en anglais.
 
 ## Commandes
 

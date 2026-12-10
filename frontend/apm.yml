@@ -9,11 +9,6 @@ dependencies:
       registry: false
       transport: http
       url: https://nuxt.com/mcp
-    # Documentation Nuxt UI (composants, thèmes, props)
-    - name: nuxt-ui
-      registry: false
-      transport: http
-      url: https://ui.nuxt.com/mcp
     # Maquettes Figma (OAuth dans le navigateur à la première utilisation)
     - name: figma
       registry: false
