@@ -1,29 +1,27 @@
 -- =============================================================================
--- Tests SQL CI (DuckDB) pour les tables `amendements`, `amendement_contenus`
--- et `amendement_cosignataires`
+-- Tests SQL CI (DuckDB) pour les tables `amendements` et `amendement_cosignataires`
 -- =============================================================================
 -- Périmètre  : celui de `amendements.sql` (textes du périmètre de `textes`, 17e législature).
 --              Invariants valables sur toute version de canutes.
 --              Les vérifications figées sur l'extrait du 2026-11-20 sont dans
 --              `pipeline/sql/checks/tricoteuses/test_amendements_snapshot.sql`.
 -- Prérequis  : exécuter `pipeline/sql/adapters/tricoteuses/amendements.sql` dans la même session DuckDB
---              (les contrôles 1 et 10 lisent ses tables temporaires `source_*`).
+--              (les contrôles 1, 10 et 11 lisent ses tables temporaires `source_*`).
 -- Convention : chaque assertion lève `error(...)` si une ligne viole la règle,
 --              et la dernière requête renvoie un résumé `PASS` si tout réussit.
 -- =============================================================================
 
--- 1. Grain : un uid par ligne, tous les amendements du périmètre présents, une ligne de contenu par amendement.
+-- 1. Grain : un uid par ligne, tous les amendements du périmètre présents.
 SELECT error('FAIL [amendements.grain]: COUNT(*)=' || cnt || ' vs DISTINCT uid=' || dist_cnt
-             || ' vs source=' || expected_cnt || ' vs contenus=' || contenus_cnt)
+             || ' vs source=' || expected_cnt)
 FROM (
     SELECT
         COUNT(*) AS cnt,
         COUNT(DISTINCT uid) AS dist_cnt,
-        (SELECT COUNT(*) FROM source_amendements) AS expected_cnt,
-        (SELECT COUNT(DISTINCT amendement_uid) FROM amendement_contenus) AS contenus_cnt
+        (SELECT COUNT(*) FROM source_amendements) AS expected_cnt
     FROM amendements
 ) t
-WHERE cnt != dist_cnt OR cnt != expected_cnt OR cnt != contenus_cnt OR cnt = 0;
+WHERE cnt != dist_cnt OR cnt != expected_cnt OR cnt = 0;
 
 -- 2. Correspondance des statuts complète : un libellé absent de denouement_libelles laisse statut NULL.
 SELECT error('FAIL [amendements.statut_inconnu]: libellé absent de denouement_libelles pour '
@@ -82,17 +80,18 @@ LIMIT 1;
 
 -- 7. Texte propre : plus de balises HTML ni d'entités (numériques ou nommées) encodées.
 --    Une entité nommée signalée ici est à ajouter à `decode_entites_nommees`.
-SELECT error('FAIL [amendement_contenus.html]: HTML résiduel pour ' || amendement_uid || ' : '
+--    Les colonnes `*_html` gardent le HTML brut : elles ne sont pas contrôlées ici.
+SELECT error('FAIL [amendements.html]: HTML résiduel pour ' || uid || ' : '
              || regexp_extract(COALESCE(dispositif, '') || ' ' || COALESCE(expose_sommaire, ''),
                                '</?[a-zA-Z][^<>]*>|&#[0-9xX][0-9a-fA-F]*;?|&[a-zA-Z]+;'))
-FROM amendement_contenus
+FROM amendements
 WHERE regexp_matches(COALESCE(dispositif, '') || ' ' || COALESCE(expose_sommaire, ''),
                      '</?[a-zA-Z][^<>]*>|&#[0-9xX]|&[a-zA-Z]+;')
 LIMIT 1;
 
 -- 8. Discussions : une position si et seulement si un groupe, et des positions connues.
-SELECT error('FAIL [amendement_contenus.discussion]: groupe et position incohérents pour ' || amendement_uid)
-FROM amendement_contenus
+SELECT error('FAIL [amendements.discussion]: groupe et position incohérents pour ' || uid)
+FROM amendements
 WHERE (discussion_commune_id IS NULL) != (position_commune IS NULL)
    OR (discussion_identique_id IS NULL) != (position_identique IS NULL)
    OR position_commune NOT IN ('premier', 'milieu', 'dernier')
@@ -125,10 +124,21 @@ LEFT JOIN source_textes t ON t.uid = a.texte_uid
 WHERE t.uid IS NULL OR a.dossier_uid IS NULL OR a.dossier_uid != t.dossier_uid
 LIMIT 1;
 
+-- 11. HTML brut : `dispositif_html` et `expose_sommaire_html` sont la chaîne exacte
+--     du JSON de l'AN (aucune transformation), et un texte propre a toujours son HTML.
+SELECT error('FAIL [amendements.html_brut]: HTML différent de la source ou absent pour ' || a.uid)
+FROM amendements a
+JOIN source_amendements s USING (uid)
+WHERE a.dispositif_html IS DISTINCT FROM json_extract_string(s.data, '$.corps.contenuAuteur.dispositif')
+   OR a.expose_sommaire_html IS DISTINCT FROM json_extract_string(s.data, '$.corps.contenuAuteur.exposeSommaire')
+   OR (a.dispositif IS NOT NULL AND a.dispositif_html IS NULL)
+   OR (a.expose_sommaire IS NOT NULL AND a.expose_sommaire_html IS NULL)
+LIMIT 1;
+
 -- Résumé
 SELECT
     'PASS' AS status,
     (SELECT COUNT(*) FROM amendements) AS amendements,
     (SELECT COUNT(*) FROM amendements WHERE statut = 'traite') AS traites,
-    (SELECT COUNT(*) FROM amendement_contenus WHERE dispositif IS NOT NULL) AS avec_dispositif,
+    (SELECT COUNT(*) FROM amendements WHERE dispositif IS NOT NULL) AS avec_dispositif,
     (SELECT COUNT(*) FROM amendement_cosignataires) AS cosignatures;

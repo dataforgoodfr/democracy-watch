@@ -1,13 +1,13 @@
 -- =============================================================================
--- Tables : `amendements`, `amendement_contenus`, `amendement_cosignataires` (SQL DuckDB)
+-- Tables : `amendements`, `amendement_cosignataires` (SQL DuckDB)
 -- =============================================================================
 -- Périmètre : amendements de la 17e législature portant sur un texte du périmètre
 --   de `textes` : document `PRJL`/`PION` de l'AN (hors `TAP`) rattaché à un dossier
 --   lancé à l'AN (1er acte `AN%`). Les amendements sur les dossiers lancés au Sénat
 --   et sur les propositions de résolution sont écartés pour l'instant.
 -- Grain :
---   - `amendements`               : 1 ligne par amendement (uid)
---   - `amendement_contenus`       : 1 ligne par amendement (dispositif, exposé, discussions)
+--   - `amendements`               : 1 ligne par amendement (uid), métadonnées, dispositif
+--                                   et exposé (HTML brut et texte propre), discussions
 --   - `amendement_cosignataires`  : 1 ligne par (amendement, cosignataire), auteur exclu
 -- Sources :
 --   - `assemblee.amendements` : JSON de l'AN (colonne `data`)
@@ -177,6 +177,15 @@ SELECT
     c.denouement,
     c.motif_denouement,
     CASE WHEN c.statut = 'traite' THEN a.date_sort END AS date_denouement,
+    -- Texte propre (affichage, recherche) et HTML brut de l'AN (découpe en alinéas).
+    texte_propre(json_extract_string(a.data, '$.corps.contenuAuteur.dispositif')) AS dispositif,
+    texte_propre(json_extract_string(a.data, '$.corps.contenuAuteur.exposeSommaire')) AS expose_sommaire,
+    json_extract_string(a.data, '$.corps.contenuAuteur.dispositif') AS dispositif_html,
+    json_extract_string(a.data, '$.corps.contenuAuteur.exposeSommaire') AS expose_sommaire_html,
+    TRY_CAST(json_extract_string(a.data, '$.discussionCommune.idDiscussion') AS INTEGER) AS discussion_commune_id,
+    lower(json_extract_string(a.data, '$.discussionCommune.typePosition')) AS position_commune,
+    TRY_CAST(json_extract_string(a.data, '$.discussionIdentique.idDiscussion') AS INTEGER) AS discussion_identique_id,
+    lower(json_extract_string(a.data, '$.discussionIdentique.typePosition')) AS position_identique,
     'canutes' AS source
 FROM source_amendements a
 -- Un libellé absent de denouement_libelles laisse statut NULL : les contrôles le refusent.
@@ -184,18 +193,6 @@ LEFT JOIN denouement_libelles c
     ON c.chambre = 'assemblee'
    AND c.libelle_source = a.libelle_statut
 ORDER BY a.uid;
-
-CREATE OR REPLACE TABLE amendement_contenus AS
-SELECT
-    uid AS amendement_uid,
-    texte_propre(json_extract_string(data, '$.corps.contenuAuteur.dispositif')) AS dispositif,
-    texte_propre(json_extract_string(data, '$.corps.contenuAuteur.exposeSommaire')) AS expose_sommaire,
-    TRY_CAST(json_extract_string(data, '$.discussionCommune.idDiscussion') AS INTEGER) AS discussion_commune_id,
-    lower(json_extract_string(data, '$.discussionCommune.typePosition')) AS position_commune,
-    TRY_CAST(json_extract_string(data, '$.discussionIdentique.idDiscussion') AS INTEGER) AS discussion_identique_id,
-    lower(json_extract_string(data, '$.discussionIdentique.typePosition')) AS position_identique
-FROM source_amendements
-ORDER BY uid;
 
 -- Les cosignataires sont lus dans le JSON plutôt que dans
 -- `assemblee.deputes_signataires_amendements`, qui ne donne pas l'ordre de signature.
@@ -212,6 +209,7 @@ WITH signatures AS (
     WHERE cosig.personne_uid IS DISTINCT FROM a.auteur_uid
     GROUP BY ALL
 )
+
 SELECT
     amendement_uid,
     personne_uid,
@@ -257,8 +255,20 @@ COMMENT ON COLUMN amendements.motif_denouement IS
 COMMENT ON COLUMN amendements.date_denouement IS
     'Source : $.cycleDeVie.dateSort. Signification : date du dénouement. Transformation : TIMESTAMPTZ, NULL si statut <> ''traite''.';
 
-COMMENT ON TABLE amendement_contenus IS
-    'Grain : 1 ligne par amendement. Dispositif et exposé en texte propre (HTML retiré, entités décodées, paragraphes séparés par des retours à la ligne), groupes de discussion commune et identique avec la position (premier | milieu | dernier).';
+COMMENT ON COLUMN amendements.dispositif IS
+    'Source : $.corps.contenuAuteur.dispositif. Signification : dispositif en texte propre (affichage, recherche). Transformation : texte_propre (HTML retiré, entités décodées, un alinéa par ligne).';
+
+COMMENT ON COLUMN amendements.expose_sommaire IS
+    'Source : $.corps.contenuAuteur.exposeSommaire. Signification : exposé sommaire en texte propre. Transformation : texte_propre (HTML retiré, entités décodées, un paragraphe par ligne).';
+
+COMMENT ON COLUMN amendements.dispositif_html IS
+    'Source : $.corps.contenuAuteur.dispositif. Signification : dispositif en HTML, un <p> par alinéa (découpe en alinéas). Transformation : aucune ; une partie des amendements est encodée plusieurs fois par l''AN (&lt;p&gt;, &amp;lt;p&amp;gt;...).';
+
+COMMENT ON COLUMN amendements.expose_sommaire_html IS
+    'Source : $.corps.contenuAuteur.exposeSommaire. Signification : exposé sommaire en HTML. Transformation : aucune (même remarque d''encodage que dispositif_html).';
+
+COMMENT ON COLUMN amendements.position_commune IS
+    'Source : $.discussionCommune.typePosition. Signification : position dans le groupe de discussion commune (premier | milieu | dernier). Transformation : lower. Idem position_identique avec $.discussionIdentique.';
 
 COMMENT ON TABLE amendement_cosignataires IS
     'Source : $.signataires.cosignatairesRefs. Grain : 1 ligne par (amendement_uid, personne_uid), auteur exclu. rang = ordre de signature, continu de 1 à N.';

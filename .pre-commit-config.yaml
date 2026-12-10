@@ -64,3 +64,12 @@ repos:
         language: system
         files: ^frontend/
         types_or: [javascript, jsx, ts, tsx, vue, css, json, yaml, markdown]
+
+  ## Pipeline
+  - repo: local
+    hooks:
+      - id: sqruff
+        name: sqruff (lint SQL pipeline)
+        entry: uv run sqruff lint
+        language: system
+        files: ^pipeline/.*\.sql$
