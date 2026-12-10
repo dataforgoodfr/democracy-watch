@@ -48,7 +48,7 @@ export const badgeVariants = cva(
       {
         color: 'neutral',
         variant: 'soft',
-        class: 'text-foreground bg-dw-neutral-fond'
+        class: 'text-dw-secondary-foreground bg-dw-neutral-fond'
       },
       {
         color: 'secondary',
