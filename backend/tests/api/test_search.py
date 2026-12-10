@@ -79,6 +79,25 @@ def test_search_params_exporte_hits_per_page_en_camel_case():
     assert "hits_per_page" not in dump
 
 
+def test_search_sans_page_ne_transmet_pas_la_pagination_par_page(use_client):
+    fake = FakeSearchClient()
+
+    reponse = use_client(fake).get("/search", params={"q": "climat"})
+
+    assert reponse.status_code == 200
+    assert fake.received is not None
+    assert fake.received.page is None
+    # sans page, la pagination reste en limit/offset côté Meilisearch
+    assert "page" not in fake.received.model_dump(by_alias=True, exclude_none=True)
+
+
+def test_search_params_accepte_une_pagination_par_page_explicitement_vide():
+    params = SearchParams(q="climat", page=None, hits_per_page=None)
+
+    assert params.page is None
+    assert params.hits_per_page is None
+
+
 class FakeIndex:
     """Index Meilisearch factice."""
 

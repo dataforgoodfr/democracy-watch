@@ -13,7 +13,7 @@ class SearchParams(BaseModel):
     offset: NonNegativeInt = Field(
         default=0, ge=0, description="retourner les resultats apres les X premiers"
     )
-    page: PositiveInt = Field(
+    page: PositiveInt | None = Field(
         default=None,
         description="""
                 Request a specific results page (1-indexed).
@@ -23,7 +23,7 @@ class SearchParams(BaseModel):
                 page and hitsPerPage take precedence over offset and limit.
                 Required range: x >= 0""",
     )
-    hits_per_page: PositiveInt = Field(
+    hits_per_page: PositiveInt | None = Field(
         default=None,
         description="""
             Maximum number of documents per page for pagination.
