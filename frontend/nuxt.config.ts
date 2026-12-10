@@ -15,6 +15,7 @@ export default defineNuxtConfig({
       styles: ['normal', 'italic']
     }
   },
+  components: [{ path: '~/components', extensions: ['.vue'] }],
   app: {
     head: {
       htmlAttrs: { lang: 'fr' },
@@ -44,7 +45,7 @@ export default defineNuxtConfig({
   },
   typescript: {
     tsConfig: {
-      include: ['../tests/**/*.ts']
+      include: ['../tests/**/*.ts', '../histoire.*.ts']
     }
   }
 })
