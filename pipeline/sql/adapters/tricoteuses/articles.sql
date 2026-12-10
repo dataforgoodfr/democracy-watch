@@ -27,7 +27,9 @@ WITH base AS (
         article_number,
         item_label,
         content,
-        regexp_matches(content, '^(Article [^()]*)?\(Supprimé\)') AS supprime,
+        -- Supprimé : le texte commence (éventuellement après « Article … ») par une parenthèse contenant
+        -- « suppr » : « (Supprimé) », « (Suppression conforme) », « (Article nouveau‑supprimé …) ».
+        regexp_matches(content, '^(Article [^()]*)?\([^()]*(?i:suppr)[^()]*\)') AS supprime,
         -- Numéro d'article décomposé pour pouvoir le trier : « 3 bis A » = 3 / bis / A
         TRY_CAST(regexp_extract(article_number, '^(\d+)', 1) AS INTEGER) AS num,
         coalesce(list_position(
@@ -70,16 +72,19 @@ FROM base;
 
 -- La règle : à quoi ressemble le numéro d'alinéa attendu ?
 CREATE OR REPLACE TEMP MACRO est_numero_alinea(chiffres, suivant, attendu) AS (
-    -- Cas 1 : le numéro attendu, collé à une lettre, un guillemet ou un tiret long (« 2Vu », « 10« », « 3– » )
+    -- `suivant` = les 2 premiers caractères après le nombre.
+    -- Cas 1 : le numéro attendu, collé à une lettre, un guillemet, un tiret long ou un signe moins
+    -- (« 2Vu », « 10« », « 3– », « 6− »), ou à un trait d'union suivi d'une espace (« 4‑ le mot »).
+    -- Un trait d'union suivi d'un chiffre (« 4‑1 ») est une référence, pas un alinéa.
     (chiffres = CAST(attendu AS VARCHAR)
-        AND regexp_matches(suivant, '^[\p{L}«"“(\[–—]'))
+        AND regexp_matches(suivant, '^([\p{L}«"“(\[–—−]|[‑-] )'))
     OR
     -- Cas 2 : le numéro attendu est collé à un numéro de liste (1 ou 2 chiffres, pas une année) : « 181. », « 21° », « 321) »
     (starts_with(chiffres, CAST(attendu AS VARCHAR))
         AND length(chiffres) - length(CAST(attendu AS VARCHAR)) BETWEEN 1 AND 2
         AND substr(chiffres, length(CAST(attendu AS VARCHAR)) + 1, 1) <> '0'
         AND NOT regexp_matches(chiffres, '^(19|20)\d{2}$')
-        AND suivant IN ('.', '°', ')'))
+        AND left(suivant, 1) IN ('.', '°', ')'))
 );
 
 -- Étape A : les articles à traiter.
@@ -121,14 +126,14 @@ WITH RECURSIVE chaine(id, ord, n) AS (
     SELECT c.id, c.ord, 1
     FROM _candidats c
     JOIN _candidats debut ON debut.id = c.id AND debut.ord = 0 AND trim(debut.corps) = ''
-    WHERE c.ord = 1 AND est_numero_alinea(c.chiffres, left(c.corps, 1), 1)
+    WHERE c.ord = 1 AND est_numero_alinea(c.chiffres, left(c.corps, 2), 1)
     UNION ALL
     -- Répétition : On cherche le « numéro suivant » qui apparaît après le précédent
     SELECT c.id, min(c.ord), ch.n + 1
     FROM chaine ch
     JOIN _candidats c
       ON c.id = ch.id AND c.ord > ch.ord
-     AND est_numero_alinea(c.chiffres, left(c.corps, 1), ch.n + 1)
+     AND est_numero_alinea(c.chiffres, left(c.corps, 2), ch.n + 1)
     GROUP BY c.id, ch.n
 )
 
