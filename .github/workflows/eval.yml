@@ -56,7 +56,9 @@ jobs:
         if: ${{ env.HF_TOKEN != '' }}
         # Le nom et la version du corpus (manifeste) séparent les scores de corpus différents
         # Une ligne par algorithme et sous-ensemble ; on y ajoute la date de soumission (pour trier
-        # du plus récent au plus ancien), la branche et le commit
+        # du plus récent au plus ancien), la branche et le commit. Deux envois : l'historique (un
+        # fichier par commit) et le dernier état de la branche (latest/, écrasé à chaque push ; les
+        # « / » du nom de branche y deviennent « -- »)
         run: |
           CORPUS=$(jq -r .nom projection/eval/manifest.json)
           VERSION=$(jq -r '.version[:8]' projection/eval/manifest.json)
@@ -66,3 +68,6 @@ jobs:
           uv run hf upload DataForGood/democracy-watch-projection-eval-results published.jsonl \
             "scores/$CORPUS/$VERSION/$SPLIT/$BRANCH/$COMMIT.jsonl" --repo-type dataset \
             --commit-message "Scores $SPLIT de $BRANCH ($COMMIT)"
+          uv run hf upload DataForGood/democracy-watch-projection-eval-results published.jsonl \
+            "latest/$CORPUS/$VERSION/$SPLIT/${BRANCH//\//--}.jsonl" --repo-type dataset \
+            --commit-message "Derniers scores $SPLIT de $BRANCH ($COMMIT)"
