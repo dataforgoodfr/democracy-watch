@@ -43,7 +43,7 @@ jobs:
 
       - name: Pre-commit (ruff, ty)
         # Hooks backend uniquement : oxlint/prettier sont réservés au front
-        run: prek run ruff-check ruff-format ty --all-files --show-diff-on-failure
+        run: uv run prek run ruff-check ruff-format ty --hook-stage pre-push --all-files --show-diff-on-failure
 
       - name: Tests
         run: uv run pytest -q --ignore-glob='pipeline/**'
@@ -63,7 +63,7 @@ jobs:
         run: uv sync --locked --dev
 
       - name: Lint SQL (sqruff)
-        run: uv run prek run sqruff --all-files --show-diff-on-failure
+        run: uv run prek run sqruff --hook-stage pre-push --all-files --show-diff-on-failure
 
       - name: Dry-run SQL (DuckDB)
         run: uv run pytest pipeline/tests -q

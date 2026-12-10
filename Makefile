@@ -1,0 +1,30 @@
+ROOT_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+UV = uv --directory "$(ROOT_DIR)"
+
+.DEFAULT_GOAL := help
+.PHONY: help install setup test lint check
+
+# Aide générée depuis les commentaires « ## » des cibles et les titres « ##@ ».
+help: ## Afficher cette aide
+	@awk 'BEGIN { FS = ":.*## " } \
+	  /^##@ / { printf "\n%s\n", substr($$0, 5) } \
+	  /^[a-z-]+:.*## / { printf "  %-18s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+	@printf '\nDétails : LOCAL_DEV.md\n'
+
+##@ Premiers pas
+install: ## Installer Python, le venv et les dépendances (uv sync)
+	$(UV) sync
+
+setup: ## Installer prek et les hooks git
+	sh scripts/hooks/setup.sh
+
+##@ Qualité
+test: ## Lancer pytest (sans base ni Meilisearch)
+	$(UV) run pytest
+
+lint: ## Contrôles sur tout le dépôt (fichiers, secrets, ty, ruff, sqruff, front)
+	$(UV) run prek run --all-files
+	$(UV) run prek run ruff-check ruff-format sqruff frontend-lint frontend-format \
+	  --hook-stage pre-push --all-files
+
+check: lint test ## Tout vérifier avant une PR : lint puis tests

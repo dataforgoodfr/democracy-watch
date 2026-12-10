@@ -1,0 +1,8 @@
+{
+  "recommendations": [
+    "charliermarsh.ruff",
+    "Quary.sqruff",
+    "esbenp.prettier-vscode",
+    "vue.volar"
+  ]
+}
