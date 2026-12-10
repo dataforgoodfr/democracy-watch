@@ -1,0 +1,8 @@
+-- Publication d'une table, mode remplacement complet (--full-refresh) : la table du lac
+-- est supprimée puis recréée avec le schéma du modèle, remplie depuis staging. Mêmes
+-- substitutions que merge.sql.tmpl ({source}, {table}, {columns}) ; {key} et {changed}
+-- ne sont pas utilisés.
+CREATE SCHEMA IF NOT EXISTS lake.dw_{source};
+DROP TABLE IF EXISTS lake.dw_{source}.{table};
+CREATE TABLE lake.dw_{source}.{table} AS
+SELECT {columns} FROM staging.{source}.{table};
