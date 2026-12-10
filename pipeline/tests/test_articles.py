@@ -8,9 +8,9 @@ from pathlib import Path
 
 import duckdb
 
-SQL = (
-    Path(__file__).parents[1] / "sql" / "adapters" / "tricoteuses" / "articles.sql"
-).read_text(encoding="utf-8")
+SQL = (Path(__file__).parents[1] / "sql" / "adapters" / "tricoteuses" / "articles.sql").read_text(
+    encoding="utf-8"
+)
 
 
 def construire(lignes):
