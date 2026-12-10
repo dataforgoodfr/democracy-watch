@@ -47,6 +47,7 @@
   --color-dw-texte-inverse: var(--color-dw-jaune-100);
   --color-dw-texte-accent: var(--color-dw-sarcelle-700);
   --color-dw-fond-selection: var(--color-dw-sarcelle-50);
+  --color-dw-secondary-foreground: #171717;
 
   --color-dw-texte-titre: var(--color-dw-gris-50);
   --color-dw-texte-defaut: var(--color-dw-gris-200);
