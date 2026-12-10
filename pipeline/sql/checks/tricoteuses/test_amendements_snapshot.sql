@@ -12,7 +12,6 @@
 -- 1. Amendement de séance non soutenu, avec groupe, article additionnel, discussion commune et 7 cosignataires.
 SELECT error('FAIL [amendements.snapshot_non_soutenu]: valeurs inattendues pour AMANR5L17PO838901B3210P1D1N003220')
 FROM amendements a
-JOIN amendement_contenus c ON c.amendement_uid = a.uid
 WHERE a.uid = 'AMANR5L17PO838901B3210P1D1N003220'
   AND NOT COALESCE(
         a.numero = 'I-3220'
@@ -24,11 +23,13 @@ WHERE a.uid = 'AMANR5L17PO838901B3210P1D1N003220'
     AND a.auteur_uid = 'PA942'
     AND a.groupe_uid = 'PO845485'
     AND a.statut = 'traite' AND a.denouement = 'non_soutenu' AND a.motif_denouement IS NULL
-    AND c.discussion_commune_id = 43575 AND c.position_commune = 'milieu'
+    AND a.discussion_commune_id = 43575 AND a.position_commune = 'milieu'
     -- HTML retiré, entités décodées, `I<sup>er</sup>` recollé, un paragraphe par ligne.
-    AND c.dispositif LIKE 'I. – À la fin de la première phrase%'
-    AND c.dispositif LIKE '%« 30 000 € ».' || chr(10) || 'II. – La perte%'
-    AND c.dispositif LIKE '%du titre Ier du livre III%',
+    AND a.dispositif LIKE 'I. – À la fin de la première phrase%'
+    AND a.dispositif LIKE '%« 30 000 € ».' || chr(10) || 'II. – La perte%'
+    AND a.dispositif LIKE '%du titre Ier du livre III%'
+    -- HTML brut conservé : balises de paragraphe présentes.
+    AND a.dispositif_html LIKE '<p style="text-align: justify;">I.&nbsp;&#x2013;%',
     FALSE);
 
 SELECT error('FAIL [amendement_cosignataires.snapshot]: 7 cosignataires attendus, PA267763 au rang 1 et PA720960 au rang 7')

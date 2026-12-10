@@ -1,26 +1,27 @@
 {
  "nom": "an_premiere_lecture",
  "source": "https://parlement.tricoteuses.fr",
- "date": "2026-12-01",
- "version": "4ded04fca1cde43c52f81b841f8a049d18383a0f8c0c2a916506de2ed54f0d94",
+ "date": "2026-12-03",
+ "version": "2aea42ae0d50d02275f024cff1bdc8dad716194002ef66bae226673de4c54435",
  "sha256": {
-  "dev": "e09ab90c0e63b74475dc7b596f35db9a19e4dcdd1f54880335850ed2e61561e9",
-  "test": "3a59b9ae83fdf0d11e3ccec8b1280bb694e8a2f99b85f63e744e7ca20e2ee81c"
+  "dev": "ed254b490d56a422b4f795e7d7e0569889ae224854bb86f5827234df3393f59e",
+  "test": "3a097dc64f68234036e6f48fef68a51c1fb2f6476f8673cfee62654393956e2d"
  },
- "etapes": 330,
+ "etapes": 337,
  "par_etape_et_split": {
-  "commission/dev": 158,
+  "commission/dev": 161,
   "commission/exclu": 1,
   "commission/test": 58,
-  "seance/dev": 85,
+  "seance/dev": 88,
   "seance/exclu": 1,
-  "seance/test": 27
+  "seance/test": 28
  },
- "amendements_adoptes": 9968,
+ "amendements_adoptes": 9601,
  "exclus": {
-  "acte manquant": 3807,
-  "aucun amendement adopté": 85,
-  "texte de sortie introuvable": 4
+  "acte manquant": 3799,
+  "aucun amendement adopté": 87,
+  "amendements hors commission au fond": 1953,
+  "texte de sortie introuvable": 5
  },
  "dossiers_exclus": {
   "DLR5L17N51328": "PPL n° 822, tombée en test alors qu'elle a servi à construire le moteur"
@@ -49,6 +50,7 @@
    "DLR5L17N50636:seance",
    "DLR5L17N50640:commission",
    "DLR5L17N50645:commission",
+   "DLR5L17N50645:seance",
    "DLR5L17N50662:commission",
    "DLR5L17N50667:commission",
    "DLR5L17N50686:commission",
@@ -260,17 +262,22 @@
    "DLR5L17N54608:seance",
    "DLR5L17N54718:commission",
    "DLR5L17N54724:commission",
+   "DLR5L17N54724:seance",
    "DLR5L17N54777:commission",
    "DLR5L17N54858:commission",
    "DLR5L17N54901:commission",
    "DLR5L17N54901:seance",
+   "DLR5L17N54988:commission",
    "DLR5L17N54994:commission",
    "DLR5L17N55071:commission",
+   "DLR5L17N55071:seance",
    "DLR5L17N55074:commission",
    "DLR5L17N55074:seance",
    "DLR5L17N55084:commission",
    "DLR5L17N55127:commission",
-   "DLR5L17N55144:commission"
+   "DLR5L17N55144:commission",
+   "DLR5L17N55145:commission",
+   "DLR5L17N55186:commission"
   ],
   "test": [
    "DLR5L16N48701:seance",
@@ -354,6 +361,7 @@
    "DLR5L17N54817:commission",
    "DLR5L17N54898:commission",
    "DLR5L17N54904:commission",
+   "DLR5L17N54904:seance",
    "DLR5L17N54907:commission",
    "DLR5L17N55014:commission",
    "DLR5L17N55079:commission",

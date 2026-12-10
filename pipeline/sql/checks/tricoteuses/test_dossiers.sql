@@ -323,6 +323,7 @@ WITH RECURSIVE actes AS (
     CROSS JOIN UNNEST(TRY_CAST(json_extract(p.acte_json, '$.actesLegislatifs') AS JSON[]))
         WITH ORDINALITY AS elem(acte_json, idx)
 ),
+
 stats AS (
     SELECT
         dossier_uid,
@@ -342,6 +343,7 @@ stats AS (
     FROM actes
     GROUP BY dossier_uid
 )
+
 SELECT error(
     'FAIL [dossiers.stale_derniere_decision]: ' || d.uid || ' en_cours (' || d.etape_code
     || ') a une derniere_decision issue d''une étape antérieure (' || COALESCE(s.derniere_decision_top_idx::VARCHAR, 'NULL')
