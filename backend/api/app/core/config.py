@@ -1,0 +1,36 @@
+from pydantic import AliasChoices, Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore", env_ignore_empty=True
+    )
+
+    PROJECT_NAME: str = "democracy_watch_API"
+    VERSION: str = "0.1.0"
+    # Mode fichier (dev, tests) : base DuckDB au modèle de la pipeline,
+    # chemin local ou URL s3://. Prioritaire sur le lac.
+    DATA_PATH: str | None = None
+    # Mode lac : catalogue DuckLake (Postgres) et Parquet des données.
+    DUCKLAKE_DATA_PATH: str | None = None
+    # Surcharge de la chaîne ATTACH du catalogue ; les DUCKLAKE_PG_* sont alors ignorées.
+    DUCKLAKE_CATALOG: str = "ducklake:postgres:"
+    DUCKLAKE_PG_HOST: str = "localhost"
+    DUCKLAKE_PG_PORT: int = 5432
+    DUCKLAKE_PG_DATABASE: str = "ducklake_catalog"
+    DUCKLAKE_PG_USER: str | None = None
+    DUCKLAKE_PG_PASSWORD: SecretStr | None = None
+    # Accès S3 : sans clé, le bucket est lu anonymement.
+    S3_ENDPOINT: str | None = None
+    S3_REGION: str | None = None
+    S3_ACCESS_KEY_ID: str | None = None
+    S3_SECRET_ACCESS_KEY: SecretStr | None = Field(
+        default=None,
+        # Second nom : celui du Secret `s3` du namespace.
+        validation_alias=AliasChoices("S3_SECRET_ACCESS_KEY", "S3_ACCESS_SECRET_KEY"),
+    )
+    API_PASSWORD: SecretStr | None = None
+    MEILISEARCH_URL: str | None = None
+    MEILISEARCH_API_KEY: SecretStr | None = None
+    MEILISEARCH_TIMEOUT: int = Field(default=10, gt=0)
