@@ -17,3 +17,4 @@ opencode.json
 coverage
 test-results
 playwright-report
+app/types/api.d.ts

@@ -24,6 +24,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "nuxt typecheck",
+    "types:api": "uv run --directory .. python -c 'import json; from backend.api.app.api import app; print(json.dumps(app.openapi()))' | npx -y openapi-typescript@7.13.0 -o app/types/api.d.ts",
     "check": "npm run lint && npm run format:check && npm run typecheck"
   },
   "dependencies": {
