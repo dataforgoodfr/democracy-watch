@@ -33,7 +33,7 @@ dev = [
 
 [tool.pytest.ini_options]
 pythonpath = [".", "projection"]
-testpaths = ["tests", "projection", "pipeline/tests"]
+testpaths = ["tests", "backend/tests", "projection", "pipeline/tests"]
 
 [tool.ruff]
 line-length = 100
