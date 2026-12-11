@@ -201,6 +201,15 @@ it("filtre les amendements sur l'alinéa choisi", async () => {
 
   expect(wrapper.get('[data-testid=count]').text()).toBe('2 amendements')
   expect(wrapper.findAll('[data-testid=amendment]')).toHaveLength(2)
+  expect(wrapper.get('[data-testid=alinea-filter]').text()).toContain(
+    "al. 1 de l'article PREMIER"
+  )
+
+  await wrapper
+    .get('[aria-label="Retirer le filtre sur l\'alinéa"]')
+    .trigger('click')
+
+  expect(wrapper.get('[data-testid=count]').text()).toBe('4 amendements')
 })
 
 it('recherche un amendement par auteur', async () => {
@@ -210,16 +219,6 @@ it('recherche un amendement par auteur', async () => {
 
   expect(wrapper.get('[data-testid=count]').text()).toBe('1 amendement')
   expect(item(wrapper, 'CE2').exists()).toBe(true)
-})
-
-it("propose les autres amendements du même alinéa et passe à l'un d'eux", async () => {
-  const wrapper = await mountPage()
-
-  await item(wrapper, 'CE1').trigger('click')
-  await wrapper.get('[data-testid=other-amendment]').trigger('click')
-
-  expect(wrapper.get('ins').text()).toBe('six')
-  expect(item(wrapper, 'CE4').attributes('aria-pressed')).toBe('true')
 })
 
 it("affiche l'algorithme utilisé dans le sélecteur", async () => {

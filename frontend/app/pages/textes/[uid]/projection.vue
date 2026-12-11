@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { Search } from '@lucide/vue'
+  import { Search, X } from '@lucide/vue'
   import { Badge } from '@/components/ui/badge'
   import { Button } from '@/components/ui/button'
   import {
@@ -128,6 +128,24 @@
                 <Search />
               </InputGroupAddon>
             </InputGroup>
+            <div v-if="alineaFilter" class="flex">
+              <Badge
+                variant="secondary"
+                class="h-auto gap-dw-1v rounded-dw-pilule py-0 pr-0"
+                data-testid="alinea-filter"
+              >
+                {{ alineaLabel(alineaFilter) }}
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  class="rounded-dw-pilule"
+                  aria-label="Retirer le filtre sur l'alinéa"
+                  @click="alineaFilter = null"
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              </Badge>
+            </div>
             <div class="flex items-center gap-dw-2v">
               <h2 class="font-bold text-dw-texte-titre" data-testid="count">
                 {{ plural(amendments.length, 'amendement') }}
@@ -217,7 +235,6 @@
               :selected="selected"
               :counts="counts"
               @filter="alineaFilter = $event"
-              @select="select"
             />
           </div>
         </div>
