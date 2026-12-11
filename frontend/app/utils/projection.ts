@@ -59,6 +59,11 @@ export function alineaRank(id: string): number {
   return Number(id.split(':').at(-1))
 }
 
+export function alineaLabel(id: string): string {
+  const [, article = '', rank = ''] = id.split(':')
+  return `al. ${rank} de l'article ${article.split('-').join(' ')}`
+}
+
 export function insertionKey(change: Change): string {
   return change.inserted_after ?? `debut:${change.article}`
 }

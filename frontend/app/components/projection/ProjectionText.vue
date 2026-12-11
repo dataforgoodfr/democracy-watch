@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { ArrowRight } from '@lucide/vue'
+  import { ListFilter } from '@lucide/vue'
   import { Badge } from '@/components/ui/badge'
   import { Button } from '@/components/ui/button'
   import type {
@@ -14,7 +14,7 @@
     selected: ProjectionAmendment
     counts: Map<string, number>
   }>()
-  defineEmits<{ filter: [alineaId: string]; select: [uid: string] }>()
+  defineEmits<{ filter: [alineaId: string] }>()
 
   const changed = computed(
     () =>
@@ -60,12 +60,6 @@
     if (first && inserted.value.has(`debut:${article.number}`))
       focus.add(first.id)
     return excerpt(article.alineas, focus)
-  }
-
-  function others(alineaId: string): ProjectionAmendment[] {
-    return props.amendments.filter(
-      a => a.uid !== props.selected.uid && touchedAlineas(a).has(alineaId)
-    )
   }
 </script>
 
@@ -155,34 +149,6 @@
                   :amendment="selected"
                   :change="changed.get(line.alinea.id)!"
                 />
-                <div v-if="others(line.alinea.id).length" class="flex flex-col">
-                  <p
-                    class="text-xs font-bold tracking-wide text-dw-texte-mention uppercase"
-                  >
-                    Autres amendements sur l'alinéa {{ line.rank }}
-                  </p>
-                  <ul class="flex flex-col">
-                    <li
-                      v-for="other in others(line.alinea.id)"
-                      :key="other.uid"
-                    >
-                      <Button
-                        variant="link"
-                        size="xs"
-                        class="max-w-full px-0"
-                        data-testid="other-amendment"
-                        @click="$emit('select', other.uid)"
-                      >
-                        <span class="truncate">
-                          n°{{ other.number }}
-                          <template v-if="other.author">
-                            - {{ other.author }}</template
-                          >
-                        </span>
-                      </Button>
-                    </li>
-                  </ul>
-                </div>
               </template>
             </div>
             <Button
@@ -191,10 +157,11 @@
               size="xs"
               class="rounded-dw-pilule"
               :aria-label="`Filtrer les amendements de l'alinéa ${line.rank}`"
+              title="Afficher dans la liste les amendements de cet alinéa"
               @click="$emit('filter', line.alinea.id)"
             >
-              {{ plural(counts.get(line.alinea.id) ?? 0, 'amdt') }}
-              <ArrowRight data-icon="inline-end" aria-hidden="true" />
+              <ListFilter data-icon="inline-start" aria-hidden="true" />
+              {{ plural(counts.get(line.alinea.id) ?? 0, 'amendement') }}
             </Button>
           </div>
           <div

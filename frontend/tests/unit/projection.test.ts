@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Change, ProjectionAmendment } from '~/types/projection'
 import {
+  alineaLabel,
   articleLabel,
   changeSummary,
   excerpt,
@@ -80,6 +81,12 @@ describe('libellés', () => {
   it("explicite l'irrecevabilité financière de l'article 40", () => {
     expect(statusLabel('Irrecevable 40')).toBe('Irrecevable, art. 40')
     expect(statusVariant('Irrecevable 40')).toBe('warning')
+  })
+
+  it("nomme un alinéa d'après son identifiant", () => {
+    expect(alineaLabel('PIONANR5L17B0001:5-BIS:3')).toBe(
+      "al. 3 de l'article 5 BIS"
+    )
   })
 
   it("abrège l'article visé pour la liste", () => {
