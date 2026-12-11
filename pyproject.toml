@@ -5,30 +5,46 @@ description = "Outil de suivi du travail parlementaire pour les chargés de plai
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
-    "click>=8.1.8",
-    "duckdb>=1.1.3",
-    "duckdb-engine>=0.15.0",
-    "fastapi>=0.165.0",
-    "huggingface-hub>=2.5.0",
-    "ipykernel>=6.29.5",
-    "ipython>=8.31.0",
-    "ipython-sql>=0.5.0",
-    "jupysql>=0.10.17",
-    "lark>=1.3.1",
-    "matplotlib>=3.10.0",
-    "pandas>=2.2.3",
-    "psycopg[binary]>=3.3.6",
-    "requests>=2.32.3",
-    "uvicorn>=0.54.0",
+    "asyncpg", # api (connexion asynchrone, backend/utils/db.py)
+    "click>=8.1.8", # existant (hors pile)
+    "cryptography>=42.0.0", # api (authentification JWT à venir)
+    "duckdb>=2.0.1", # data-model, pipeline, api
+    "duckdb-engine>=0.15.0", # existant (hors pile)
+    "fastapi[standard]>=0.165.0", # api
+    "httpx>=0.28.1", # api (Meilisearch)
+    "huggingface-hub>=2.5.0", # existant (évaluation de la projection)
+    "ipykernel>=6.29.5", # existant (notebooks)
+    "ipython>=8.31.0", # existant (notebooks)
+    "ipython-sql>=0.5.0", # existant (notebooks)
+    "jupysql>=0.10.17", # existant (notebooks)
+    "lark>=1.3.1", # existant (moteur de projection)
+    "matplotlib>=3.10.0", # existant (notebooks)
+    "pandas>=2.2.3", # existant (notebooks)
+    "psycopg[binary]>=3.3.7", # api (backend/utils/db.py)
+    "pydantic>=2.14.2", # api
+    "pydantic-settings>=2.2.1", # api (configuration)
+    "pyjwt[crypto]>=2.8.0", # api (authentification JWT à venir)
+    "requests>=2.32.3", # existant (projection)
+    "sqlalchemy[asyncio]>=2.0.30", # api (base Postgres de l'application, à venir)
+    "sqlmodel>=0.0.48", # api (modèles de la base Postgres, à venir)
+    "uvicorn>=0.54.0", # api (serveur)
 ]
 
 [dependency-groups]
 dev = [
-    "httpx2>=2.16.2",
-    "prek>=0.6.0",
-    "pytest>=9.1.1",
-    "sqruff>=0.44.0",
-    "ty>=0.0.95",
+    "httpx2>=2.16.2", # existant (TestClient)
+    "prek>=0.6.0", # tooling (hooks git)
+    "pytest>=9.1.1", # tooling, data-model, pipeline, api, pg-scan
+    "pytest-asyncio>=0.23.0", # api (tests asynchrones)
+    "ruff>=0.4.0", # tooling (lint et format)
+    "sqlfluff>=4.6.0", # data-model (lint SQL)
+    "sqruff>=0.44.0", # tooling (lint SQL)
+    "ty>=0.0.95", # tooling (types)
+]
+
+# Outil ponctuel : scan d'une base Postgres (backend/api/scripts/_extract_data_models_from_pg.sh).
+pg-scan = [
+    "sqlacodegen[sqlmodel]>=4.0.4", # pg-scan
 ]
 
 [tool.pytest.ini_options]
