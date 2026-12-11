@@ -62,6 +62,11 @@ Réglages versionnés. Lancer `make install` d'abord (et `npm ci` dans `frontend
 
 ## 3. Modifier le code
 
+### Scanner une base Postgres
+
+`sh backend/api/scripts/_extract_data_models_from_pg.sh` génère les modèles SQLAlchemy de la base de
+`DATABASE_URL` (lue dans `.env`) dans `build/pg_scan/`, avec le groupe de dépendances `pg-scan`.
+
 ### Règles du dépôt
 
 - Python ≥ 3.14 ; dépendances via `uv add`, jamais `pip install`.
