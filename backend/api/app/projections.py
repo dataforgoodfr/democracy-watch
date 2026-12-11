@@ -18,6 +18,7 @@ import re
 import time
 from difflib import SequenceMatcher
 from functools import lru_cache
+from typing import Literal
 
 import requests
 from fastapi import APIRouter, HTTPException
@@ -31,6 +32,9 @@ router = APIRouter(prefix="/projections", tags=["Projections"])
 
 AMENDMENTS_TTL = 600  # secondes : les sorts changent pendant l'examen du texte
 _amendments: dict[str, tuple[float, list[tricoteuses.Amendement]]] = {}
+
+# Mot à mot : « = » gardé, « - » retiré, « + » ajouté.
+Segment = tuple[Literal["=", "-", "+"], str]
 
 
 class Alinea(BaseModel):
@@ -53,7 +57,7 @@ class Change(BaseModel):
     inserted_after: str | None  # pour un alinéa ajouté ; None : en tête de l'article
     before: str | None
     after: str | None
-    segments: list[tuple[str, str]]  # mot à mot : « = » gardé, « - » retiré, « + » ajouté
+    segments: list[Segment]
 
 
 class Amendment(BaseModel):
@@ -98,9 +102,9 @@ def tokens(text: str | None) -> list[str]:
     return re.findall(r"\s*(?:\w+|[^\w\s])|\s+", text or "")
 
 
-def segments(before: str | None, after: str | None) -> list[tuple[str, str]]:
+def segments(before: str | None, after: str | None) -> list[Segment]:
     old, new = tokens(before), tokens(after)
-    result = []
+    result: list[Segment] = []
     for tag, i, j, k, m in SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
         if tag == "equal":
             result.append(("=", "".join(old[i:j])))
