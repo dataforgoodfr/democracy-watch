@@ -2,7 +2,7 @@ import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, expect, it, vi } from 'vitest'
 import ProjectionPage from '@/pages/textes/[uid]/projection.vue'
-import type { Projection } from '~/types/projection'
+import type { Algorithms, Projection } from '~/types/projection'
 import { clearNuxtData } from '#imports'
 
 const PROJECTION: Projection = {
@@ -28,6 +28,7 @@ const PROJECTION: Projection = {
       uid: 'A1',
       number: 'CE1',
       article: 'ART. 1ER',
+      author: 'Mme Durand',
       status: 'Adopté',
       parent_uid: null,
       changes: [
@@ -50,6 +51,7 @@ const PROJECTION: Projection = {
       uid: 'A2',
       number: 'CE2',
       article: 'ART. 1ER',
+      author: 'M. Martin',
       status: null,
       parent_uid: null,
       changes: [
@@ -67,23 +69,54 @@ const PROJECTION: Projection = {
       uid: 'A3',
       number: 'CE3',
       article: 'ART. 1ER',
+      author: null,
       status: 'Rejeté',
       parent_uid: null,
       changes: []
+    },
+    {
+      uid: 'A4',
+      number: 'CE4',
+      article: 'ART. 1ER',
+      author: 'Mme Petit',
+      status: 'Irrecevable 40',
+      parent_uid: null,
+      changes: [
+        {
+          article: 'PREMIER',
+          alinea_id: 'PIONANR5L17B0001:PREMIER:1',
+          inserted_after: null,
+          before: 'Le délai est de deux mois.',
+          after: 'Le délai est de six mois.',
+          segments: [
+            ['=', 'Le délai est de'],
+            ['-', ' deux'],
+            ['+', ' six'],
+            ['=', ' mois.']
+          ]
+        }
+      ]
     }
   ]
 }
 
+const ALGORITHMS: Algorithms = {
+  default: 'engine',
+  names: ['engine', 'regex_v1']
+}
+
 const { api } = vi.hoisted(() => ({
-  api: vi.fn<(path: string, options: object) => Promise<Projection>>()
+  api: vi.fn<(path: string, options?: object) => Promise<unknown>>()
 }))
 mockNuxtImport('useApi', () => () => api)
 
 beforeEach(() => {
   clearNuxtData()
   api.mockReset()
-  api.mockResolvedValue(PROJECTION)
-  Element.prototype.scrollIntoView = vi.fn<() => void>()
+  api.mockImplementation(async path =>
+    path === '/projections/algorithms' ? ALGORITHMS : PROJECTION
+  )
+  HTMLElement.prototype.scrollTo = vi.fn<() => void>()
 })
 
 async function mountPage() {
@@ -112,9 +145,11 @@ it('affiche le texte alinéa par alinéa et les amendements', async () => {
 
   expect(wrapper.text()).toContain('Proposition de loi test')
   expect(wrapper.findAll('[data-testid=alinea]')).toHaveLength(2)
-  expect(wrapper.get('[data-testid=count]').text()).toBe('3 amendements')
+  expect(wrapper.get('[data-testid=count]').text()).toBe('4 amendements')
   expect(item(wrapper, 'CE2').text()).toContain('En attente')
   expect(item(wrapper, 'CE3').text()).toContain('Non projeté')
+  expect(item(wrapper, 'CE4').text()).toContain('Irrecevable, art. 40')
+  expect(item(wrapper, 'CE1').text()).toContain('Mme Durand')
 })
 
 it("montre la modification d'un amendement sélectionné et y fait défiler", async () => {
@@ -124,7 +159,7 @@ it("montre la modification d'un amendement sélectionné et y fait défiler", as
 
   expect(wrapper.get('del').text()).toBe('deux')
   expect(wrapper.get('ins').text()).toBe('trois')
-  expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
+  expect(HTMLElement.prototype.scrollTo).toHaveBeenCalled()
 })
 
 it("place un alinéa ajouté après l'alinéa qu'il suit", async () => {
@@ -132,7 +167,9 @@ it("place un alinéa ajouté après l'alinéa qu'il suit", async () => {
 
   await item(wrapper, 'CE2').trigger('click')
 
-  expect(wrapper.get('[data-testid=inserted]').text()).toBe('Elle est motivée.')
+  expect(wrapper.get('[data-testid=inserted] ins').text()).toBe(
+    'Elle est motivée.'
+  )
 })
 
 it("filtre les amendements sur l'alinéa choisi", async () => {
@@ -142,8 +179,34 @@ it("filtre les amendements sur l'alinéa choisi", async () => {
     .get('[aria-label="Filtrer les amendements de l\'alinéa 1"]')
     .trigger('click')
 
+  expect(wrapper.get('[data-testid=count]').text()).toBe('2 amendements')
+  expect(wrapper.findAll('[data-testid=amendment]')).toHaveLength(2)
+})
+
+it('recherche un amendement par auteur', async () => {
+  const wrapper = await mountPage()
+
+  await wrapper.get('[data-testid=amendment-search]').setValue('martin')
+
   expect(wrapper.get('[data-testid=count]').text()).toBe('1 amendement')
-  expect(wrapper.findAll('[data-testid=amendment]')).toHaveLength(1)
+  expect(item(wrapper, 'CE2').exists()).toBe(true)
+})
+
+it("propose les autres amendements du même alinéa et passe à l'un d'eux", async () => {
+  const wrapper = await mountPage()
+
+  await item(wrapper, 'CE1').trigger('click')
+  await wrapper.get('[data-testid=other-amendment]').trigger('click')
+
+  expect(wrapper.get('ins').text()).toBe('six')
+  expect(item(wrapper, 'CE4').attributes('aria-pressed')).toBe('true')
+})
+
+it("affiche l'algorithme utilisé dans le sélecteur", async () => {
+  const wrapper = await mountPage()
+
+  expect(api).toHaveBeenCalledWith('/projections/algorithms')
+  expect(wrapper.get('[data-testid=algorithm]').text()).toContain('engine')
 })
 
 it('signale un texte introuvable', async () => {

@@ -25,6 +25,7 @@ export interface ProjectionAmendment {
   uid: string
   number: string
   article: string | null
+  author: string | null
   status: string | null
   parent_uid: string | null
   changes: Change[]
@@ -36,4 +37,9 @@ export interface Projection {
   algorithm: string
   articles: ProjectionArticle[]
   amendments: ProjectionAmendment[]
+}
+
+export interface Algorithms {
+  default: string
+  names: string[]
 }

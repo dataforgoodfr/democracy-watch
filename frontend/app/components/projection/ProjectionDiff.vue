@@ -14,7 +14,7 @@
       >
       <ins
         v-else-if="op === '+'"
-        class="bg-dw-fond-marque-accent text-dw-texte-titre no-underline"
+        class="font-medium text-dw-texte-accent no-underline"
         >{{ text }}</ins
       >
       <span v-else>{{ text }}</span>
