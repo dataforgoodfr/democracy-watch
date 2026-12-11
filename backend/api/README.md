@@ -6,8 +6,8 @@ Guide pas à pas (installation, `.env`, lancement, tests) : [LOCAL_DEV.md](../..
 
 - Installer : `uv sync`.
 - Définir `API_PASSWORD` et une source de données dans l'environnement ou le `.env` local non suivi :
-  - mode fichier (dev) : `DATA_PATH`, base DuckDB au modèle compilé (`pipeline/sql/20_model/legal`,
-    via `pipeline/scripts/compile_model.sh`), chemin local ou `s3://bucket/clair.duckdb`.
+  - mode fichier (dev) : `DATA_PATH`, base DuckDB au modèle de la pipeline (`pipeline/sql/20_model/legal`,
+    compilé par `pipeline/scripts/compile_model.sh`), chemin local ou `s3://bucket/clair.duckdb`.
     Ce fichier ne porte que CLAIR : `source_provider=tricoteuses` y répond vide ;
   - mode lac (`DATA_PATH` vide) : `DUCKLAKE_DATA_PATH`, `DUCKLAKE_PG_*` et `S3_*`
     (voir `.env.example` et [docs/ducklake/lecture.md](../../docs/ducklake/lecture.md)).
@@ -253,8 +253,10 @@ par fonctionnalité (`articles/schemas.py`, `dossiers/schemas.py`, etc.). Le mod
 le stockage, pas le contrat HTTP : ne pas créer un schéma API pour chaque table.
 
 `app/model_types.py` (généré, ne pas modifier) porte les types du modèle : un `StrEnum` par
-ENUM et un type `<Table>Row` par table. Le SQL en est la seule source ; après une modification
-du modèle, lancer `make model-types` (un test échoue si le module est périmé). Les `schemas.py`
+ENUM et un type `<Table>Row` par table. `app/model_schema.sql` (généré aussi) porte les types, macros
+et tables rejoués au démarrage : l'API n'a pas besoin de `pipeline/`. Le SQL de la pipeline en est la
+seule source ; après une modification du modèle, lancer `make model-types` (générateur
+`scripts/generate_model_types.py` ; son test échoue si un fichier est périmé). Les `schemas.py`
 reprennent ces `StrEnum` quand un champ a le même sens.
 
 ## Conventions d'erreur et évolution
@@ -282,7 +284,7 @@ interface générique supplémentaire tant qu'il n'y a pas de logique qui le jus
 
 Les mocks restent sous `tests/`, pas dans les adaptateurs applicatifs. Les tests de données
 (`test_legislatif.py`, `test_acteurs.py`) traversent les vrais routeurs et adaptateurs sur une
-base DuckDB en mémoire : le vrai modèle compilé de `pipeline/sql/20_model/legal` (contraintes comprises) rempli
+base DuckDB au schéma généré `app/model_schema.sql` (types, macros et tables, sans contraintes) remplie
 par `tests/seed.sql`, données synthétiques branchées par `monkeypatch`. Aucun test ne lit la
 vraie base, Meilisearch ou Keycloak. La recherche remplace le client Meilisearch par un
 `httpx.MockTransport` qui vérifie la requête `/multi-search` envoyée. Une fabrique

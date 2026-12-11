@@ -9,7 +9,7 @@ class Settings(BaseSettings):
 
     PROJECT_NAME: str = "democracy_watch_API"
     VERSION: str = "0.1.0"
-    # Mode fichier (dev, tests) : base DuckDB au modèle compilé (pipeline/sql/20_model/legal),
+    # Mode fichier (dev, tests) : base DuckDB au modèle de la pipeline,
     # chemin local ou URL s3://. Prioritaire sur le lac.
     DATA_PATH: str | None = None
     # Mode lac : catalogue DuckLake (Postgres) et Parquet des données.

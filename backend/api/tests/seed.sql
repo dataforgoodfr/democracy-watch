@@ -1,4 +1,4 @@
--- Données synthétiques des tests, chargées après le modèle compilé (pipeline/sql/20_model/legal) dans une base
+-- Données synthétiques des tests, chargées après le schéma du modèle (app/model_schema.sql) dans une base
 -- en mémoire. Aucune donnée réelle : noms, uid et contenus sont inventés.
 
 INSERT INTO periodes_legislatives (id, chambre, period_type, numero, libelle, date_debut) VALUES

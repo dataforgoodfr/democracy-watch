@@ -7,26 +7,19 @@ from httpx import ASGITransport, AsyncClient
 
 from backend.api.app.core.config import Settings
 from backend.api.app.main import create_app
-from backend.api.app.providers import open_database
-from pipeline.compile import compiled_sql
+from backend.api.app.providers import MODEL_SCHEMA, open_database
 
-ROOT = Path(__file__).resolve().parents[3]
-MODEL_BLOCKS = ROOT / "pipeline/sql/20_model/legal"
 SEED = Path(__file__).with_name("seed.sql")
 
 
-def compile_model(out_dir: Path) -> Path:
-    """Compile les blocs du modèle en un fichier SQL (rien de généré n'est versionné)."""
-    return compiled_sql(MODEL_BLOCKS, out_dir)
-
-
 @pytest.fixture(scope="session")
-def compiled_model(tmp_path_factory):
-    return compile_model(tmp_path_factory.mktemp("model"))
+def compiled_model():
+    """Schéma généré du modèle, celui que l'API rejoue (sans contraintes)."""
+    return MODEL_SCHEMA
 
 
 def model_file(path: Path, model: Path, *scripts: str) -> str:
-    """Fichier DuckDB au modèle compilé, rempli par `scripts`."""
+    """Fichier DuckDB au schéma du modèle, rempli par `scripts`."""
     with duckdb.connect(path) as connection:
         connection.execute(model.read_text())
         for script in scripts:
@@ -46,7 +39,7 @@ def no_data_source():
 
 @pytest.fixture(scope="session")
 def seeded_database(compiled_model, tmp_path_factory):
-    """Base au modèle réel compilé, remplie de données synthétiques, ouverte comme par l'API."""
+    """Base au schéma du modèle, remplie de données synthétiques, ouverte comme par l'API."""
     path = model_file(
         tmp_path_factory.mktemp("data") / "clair.duckdb", compiled_model, SEED.read_text()
     )
