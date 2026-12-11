@@ -4,6 +4,7 @@ import duckdb
 import pytest
 from anyio import get_cancelled_exc_class
 from fastapi import HTTPException
+from httpx import ASGITransport, AsyncClient
 from starlette.requests import Request
 
 from backend.api.app import main, providers
@@ -11,6 +12,115 @@ from backend.api.app.core.config import Settings
 from backend.api.app.core.database import get_db
 from backend.api.app.providers import open_database
 from backend.api.tests.conftest import model_file
+
+PROTECTED_PATHS = [
+    "/dossiers",
+    "/dossiers/D1",
+    "/textes",
+    "/textes/T1",
+    "/articles?code_dossier=D1",
+    "/articles/A1",
+    "/amendements?code_dossier=D1&code_texte=T1",
+    "/amendements/A1",
+    "/organes",
+    "/organes/types",
+    "/organes/O1",
+    "/groupes_politiques",
+    "/groupes_politiques/G1",
+    "/personnes?code_organe=O1",
+    "/personnes/P1",
+    "/search?q=loi",
+]
+
+
+@pytest.mark.parametrize("path", PROTECTED_PATHS)
+@pytest.mark.parametrize(
+    "authorization", [None, "", "Bearer ", "Bearer incorrect", "Basic incorrect"]
+)
+async def test_business_routes_require_password(client, application, path, authorization):
+    database = Mock(side_effect=AssertionError("Aucun accès DB autorisé"))
+    application.state.database = database
+    client.headers.pop("Authorization")
+    if authorization is not None:
+        client.headers["Authorization"] = authorization
+    response = await client.get("/api/v0" + path)
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
+    assert response.headers["content-type"] == "application/problem+json"
+    assert response.json()["type"] == "about:blank"
+    assert "?" not in response.json()["instance"]
+    assert (await client.get("/health")).status_code == 200
+    database.cursor.assert_not_called()
+
+
+async def test_missing_password_fails_closed():
+    app = main.create_app(Settings(_env_file=None, API_PASSWORD=None, DATA_PATH=None))
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            for path in PROTECTED_PATHS:
+                assert (await client.get("/api/v0" + path)).status_code == 503
+            with pytest.raises(HTTPException) as error:
+                next(get_db(Request({"type": "http", "app": app})))
+            assert error.value.status_code == 503
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "q=",
+        "q=%20",
+        "q=x&types=unknown",
+        "q=x",
+        "q=loi&page=0",
+        "q=loi&hits_per_page=101",
+        "q=loi&legislature=x",
+        "q=loi&semantic_ratio=2",
+    ],
+)
+async def test_search_validation(client, query):
+    response = await client.get("/api/v0/search?" + query)
+    assert response.status_code == response.json()["status"] == 422
+    assert response.headers["content-type"] == "application/problem+json"
+
+
+async def test_openapi_contract(client):
+    spec = (await client.get("/openapi.json")).json()
+    for path, methods in spec["paths"].items():
+        if path.startswith("/api/v0"):
+            operation = methods["get"]
+            assert operation["security"] == [{"HTTPBearer": []}]
+            assert "application/problem+json" in operation["responses"]["422"]["content"]
+            assert "application/json" not in operation["responses"]["422"]["content"]
+
+
+async def test_openapi_parameter_names(client):
+    spec = (await client.get("/openapi.json")).json()
+    names = {
+        path.removeprefix("/api/v0/"): {
+            item["name"] for item in methods["get"].get("parameters", [])
+        }
+        for path, methods in spec["paths"].items()
+    }
+    provider = {"source_provider"}
+    page = provider | {"limit", "offset", "shape"}
+    for module, name in [
+        ("dossiers", "dossier"),
+        ("textes", "texte"),
+        ("articles", "article"),
+        ("amendements", "amendement"),
+        ("organes", "organe"),
+        ("groupes_politiques", "groupe"),
+        ("personnes", "personne"),
+    ]:
+        assert names[f"{module}/{{code_{name}}}"] == provider | {f"code_{name}"}
+    assert names["dossiers"] == page
+    assert names["textes"] == page | {"code_dossier"}
+    assert names["articles"] == page | {"code_dossier", "code_texte"}
+    assert names["amendements"] == page | {"code_dossier", "code_texte", "code_article"}
+    assert names["organes"] == page | {"type"}
+    assert names["groupes_politiques"] == page | {"code_organe", "current"}
+    assert names["personnes"] == page | {"code_organe", "code_groupe", "current"}
+    assert "code_dossier" in names["search"]
 
 
 @pytest.fixture
