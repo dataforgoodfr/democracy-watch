@@ -13,6 +13,7 @@ Nuxt 4 + Tailwind 4 + Pinia + Vitest (+ `@nuxt/test-utils`, Playwright) + oxlint
 npm run check        # lint + format:check + typecheck
 npm run test:unit    # aussi test:integration, test:e2e
 npm run format       # écrit les corrections Prettier
+npm run types:api    # régénère app/types/api.d.ts depuis l'API FastAPI (uv requis)
 ```
 
 Avant de rendre la main : `npm run check` et `npm test` doivent passer.
@@ -33,6 +34,8 @@ Ne pas contourner oxlint ni le typage (`// oxlint-disable`, `@ts-ignore`, `any`)
 
 - Composants en PascalCase ; état partagé dans `app/stores/` (Pinia).
 - Couleurs et espacements via les tokens du thème, pas de valeurs en dur.
+- Types des réponses de l'API : ceux générés dans `app/types/api.d.ts`, jamais réécrits à la
+  main ; après un changement de l'API, lancer `npm run types:api`.
 - Accessibilité : libellés, focus visible, contraste.
 - Tout nouveau comportement vient avec un test (`tests/unit`, `tests/integration`) ;
   les tests ne touchent jamais l'API réelle (mocker) ; noms de tests en français,
