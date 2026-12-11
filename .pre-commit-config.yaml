@@ -81,6 +81,13 @@ repos:
         stages: [pre-push]
         files: ^(pipeline/sql/[0-9].*\.sql|\.sqruff|\.sqruffignore)$
         pass_filenames: false
+      - id: sqlfluff
+        name: sqlfluff (lint SQL pipeline, après sqruff)
+        entry: sh -c 'git ls-files -z -- "pipeline/sql/[0-9]*.sql" | xargs -0 -r uv run sqlfluff lint'
+        language: system
+        stages: [pre-push]
+        files: ^(pipeline/sql/[0-9].*\.sql|\.sqlfluff|\.sqlfluffignore)$
+        pass_filenames: false
       - id: python-tests
         name: pytest
         entry: uv run pytest -q
