@@ -1,0 +1,15 @@
+-- =====================================================================
+-- TRACE UNIQUEMENT : ne pas exécuter maintenant.
+-- Rôle de lecture futur (API, analystes). Tout est commenté volontairement.
+-- À lancer seulement après le premier chargement (qui crée les tables du
+-- catalogue). Le rôle a aussi besoin de lire le bucket de données
+-- (DUCKLAKE_DATA_PATH) côté S3, ce qui se règle hors SQL.
+-- =====================================================================
+
+-- CREATE ROLE lake_reader LOGIN PASSWORD '…';
+-- GRANT CONNECT ON DATABASE dw_lake TO lake_reader;
+-- \c dw_lake
+-- GRANT USAGE ON SCHEMA public TO lake_reader;
+-- GRANT SELECT ON ALL TABLES IN SCHEMA public TO lake_reader;
+-- ALTER DEFAULT PRIVILEGES FOR ROLE <utilisateur écrivain> IN SCHEMA public
+--   GRANT SELECT ON TABLES TO lake_reader;

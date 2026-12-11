@@ -1,0 +1,166 @@
+-- =====================================================================
+-- 9. ARTICLES
+-- =====================================================================
+
+-- Articles réels : ordre_place = 10 × ordre.
+CREATE TEMP TABLE ART_REELS AS
+SELECT
+coalesce(PUB.ID, nextval('articles_id_seq')) AS ID
+, TXT_ID.ID AS TEXTE_ID
+, upper(trim(ART_SRC.NUMERO)) AS NUMERO
+       , ART_SRC.ORDRE
+, trim(ART_SRC.LIBELLE) AS LIBELLE
+, vide_null(ART_SRC.CONTENU) AS CONTENU
+       , coalesce(regexp_matches(ART_SRC.CONTENU, '^\s*\(Supprim'), FALSE) AS EST_SUPPRIME
+       , ART_SRC.CHAMBRE
+, ART_SRC.CREATED_AT
+, ART_SRC.UPDATED_AT
+FROM SRC_TEXTES_ARTICLES AS ART_SRC INNER JOIN ID_TEXTES AS TXT_ID
+ON ART_SRC.TEXTE_REF = TXT_ID.CODE_TEXTE
+LEFT JOIN PUBLIE_ARTICLES AS PUB
+ON TXT_ID.ID = PUB.TEXTE_ID AND PUB.NUMERO = upper(trim(ART_SRC.NUMERO));
+
+INSERT INTO ARTICLES (ID, TEXTE_ID, ORDRE, ORDRE_PLACE, EST_EMPLACEMENT, EST_SUPPRIME, NUMERO, LIBELLE, CONTENU
+                      , CREATED_AT, UPDATED_AT, IMPORT_ID)
+SELECT
+REEL_A.ID
+, REEL_A.TEXTE_ID
+, REEL_A.ORDRE
+, 10 * REEL_A.ORDRE AS ORDRE_PLACE
+, FALSE AS EST_EMPLACEMENT
+, REEL_A.EST_SUPPRIME
+, REEL_A.NUMERO
+, REEL_A.LIBELLE
+, REEL_A.CONTENU
+       , utc(REEL_A.CREATED_AT) AS CREATED_AT
+, utc(greatest(REEL_A.CREATED_AT, REEL_A.UPDATED_AT)) AS UPDATED_AT
+, IMP.ID AS IMPORT_ID
+FROM ART_REELS AS REEL_A LEFT JOIN ID_IMPORTS AS IMP
+ON REEL_A.CHAMBRE = IMP.CHAMBRE;
+
+-- Cible de chaque amendement, lue dans article_vise :
+--   'TITRE' ; 'ART. n' / 'ARTICLE n' ; 'APRÈS ART. n' ; 'AVANT ART. n' ;
+--   préfixe Sénat 'ART. ADD.', suffixes entre parenthèses et ':' ignorés,
+--   '1ER' = 'PREMIER'.
+CREATE TEMP TABLE CIBLE AS
+WITH V AS (
+  SELECT
+AMD_SRC.ID AS CLAIR_ID
+, TXT_ID.ID AS TEXTE_ID
+         , trim(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(
+           upper(trim(AMD_SRC.ARTICLE_VISE))
+           , '^ART\. ADD\. ', ''), '\([^)]*\)', '', 'g'), ':\s*$', ''), 'ARTICLE ', 'ART. ', 'g'), '\s+', ' ', 'g')) AS V
+  FROM SRC_AMENDEMENTS AS AMD_SRC INNER JOIN ID_TEXTES AS TXT_ID
+ON AMD_SRC.TEXTE_REF = TXT_ID.CODE_TEXTE
+  WHERE AMD_SRC.ARTICLE_VISE IS NOT NULL
+)
+
+, K AS (
+  SELECT
+CLAIR_ID
+, TEXTE_ID
+         , CASE WHEN V = 'TITRE' THEN 'titre'
+              WHEN V LIKE 'APRÈS ART. %' THEN 'apres'
+              WHEN V LIKE 'AVANT ART. %' THEN 'avant'
+              WHEN V LIKE 'ART. %' THEN 'article' END AS GENRE
+         , trim(regexp_replace(regexp_replace(V, '^(APRÈS |AVANT )?ART\. ', ''), '\b1ER\b', 'PREMIER')) AS NUMERO
+  FROM V
+)
+
+SELECT
+K.CLAIR_ID
+, K.TEXTE_ID
+, K.GENRE
+, REEL.ID AS ARTICLE_ID
+, REEL.ORDRE
+       , CASE K.GENRE WHEN 'titre' THEN 0
+                    WHEN 'article' THEN 10 * REEL.ORDRE
+                    WHEN 'apres' THEN 10 * REEL.ORDRE + 5
+                    WHEN 'avant' THEN 10 * (REEL.ORDRE - 1) + 5 END AS ORDRE_PLACE
+FROM K LEFT JOIN ART_REELS AS REEL
+ON K.TEXTE_ID = REEL.TEXTE_ID AND K.NUMERO = REEL.NUMERO
+WHERE K.GENRE = 'titre' OR REEL.ID IS NOT NULL;
+
+-- Emplacements à créer : titre, avant le premier article, après l'article k
+-- (ordre_ref = k).
+CREATE TEMP TABLE ART_PLACES AS
+WITH PLACES_VIDES AS (
+  SELECT DISTINCT
+TEXTE_ID
+, ORDRE_PLACE
+FROM CIBLE
+WHERE ORDRE_PLACE % 10 IN (0, 5) AND GENRE != 'article'
+)
+
+, E AS (
+  SELECT
+VIDE.TEXTE_ID
+, VIDE.ORDRE_PLACE
+, ART_REF.ORDRE AS ORDRE_REF
+         , CASE WHEN VIDE.ORDRE_PLACE = 0 THEN 'Titre'
+              WHEN VIDE.ORDRE_PLACE = 5 THEN 'Avant l''article ' || lower(coalesce(PREMIER.NUMERO, 'premier'))
+              ELSE 'Après l''article ' || lower(ART_REF.NUMERO) END AS LIBELLE
+  FROM PLACES_VIDES AS VIDE
+  LEFT JOIN ART_REELS AS ART_REF
+ON VIDE.TEXTE_ID = ART_REF.TEXTE_ID AND VIDE.ORDRE_PLACE > 5 AND ART_REF.ORDRE = (VIDE.ORDRE_PLACE - 5) // 10
+  LEFT JOIN ART_REELS AS PREMIER
+ON VIDE.TEXTE_ID = PREMIER.TEXTE_ID AND PREMIER.ORDRE = 1
+  WHERE VIDE.ORDRE_PLACE IN (0, 5) OR ART_REF.ID IS NOT NULL
+)
+
+SELECT
+coalesce(PUB.ID, nextval('articles_id_seq')) AS ID
+, E.*
+FROM E LEFT JOIN PUBLIE_ARTICLES AS PUB
+ON E.TEXTE_ID = PUB.TEXTE_ID AND E.LIBELLE = PUB.LIBELLE AND PUB.NUMERO IS NULL;
+
+INSERT INTO ARTICLES (ID, TEXTE_ID, ORDRE_REF, ORDRE_PLACE, EST_EMPLACEMENT, LIBELLE, IMPORT_ID)
+SELECT
+PLACE.ID
+, PLACE.TEXTE_ID
+, PLACE.ORDRE_REF
+, PLACE.ORDRE_PLACE
+, TRUE AS EST_EMPLACEMENT
+, PLACE.LIBELLE
+, IMP.ID AS IMPORT_ID
+FROM ART_PLACES AS PLACE INNER JOIN TEXTES AS TEXTE
+ON PLACE.TEXTE_ID = TEXTE.ID LEFT JOIN ID_IMPORTS AS IMP
+ON IMP.CHAMBRE = CAST(TEXTE.CHAMBRE AS VARCHAR);
+
+-- Amendement de clair -> article ou emplacement du modèle.
+CREATE TEMP TABLE ID_CIBLES AS
+SELECT
+CIB.CLAIR_ID
+, coalesce(CASE WHEN CIB.GENRE = 'article' THEN CIB.ARTICLE_ID END, PLACE.ID) AS ARTICLE_ID
+FROM CIBLE AS CIB LEFT JOIN ART_PLACES AS PLACE
+ON CIB.TEXTE_ID = PLACE.TEXTE_ID AND CIB.ORDRE_PLACE = PLACE.ORDRE_PLACE AND CIB.GENRE != 'article';
+
+-- CHOIX : filiation d'un article réel vers l'article de même numéro du
+-- texte précédent du dossier : son texte source s'il est connu, sinon le
+-- dernier texte du dossier (ordre_dossier inférieur) qui a des articles
+-- (clair n'a aucune paire B / BTC, texte_source_id y est toujours vide).
+-- Les articles nouveaux (bis, ter... absents du texte précédent) restent
+-- sans filiation : clair ne dit pas quel amendement les a créés.
+CREATE TEMP TABLE TXT_PRECEDENT AS
+SELECT
+TEXTE.ID
+, coalesce(TEXTE.TEXTE_SOURCE_ID, (
+         SELECT arg_max(TEXTE_P.ID, TEXTE_P.ORDRE_DOSSIER) AS TEXTE_ID FROM TEXTES AS TEXTE_P
+         WHERE TEXTE_P.DOSSIER_ID = TEXTE.DOSSIER_ID AND TEXTE_P.ORDRE_DOSSIER < TEXTE.ORDRE_DOSSIER
+           AND TEXTE_P.ID IN (SELECT ART_REELS.TEXTE_ID FROM ART_REELS))) AS PRECEDENT_ID
+, TEXTE.CHAMBRE
+FROM TEXTES AS TEXTE
+WHERE TEXTE.ID IN (SELECT ART_REELS.TEXTE_ID FROM ART_REELS);
+
+INSERT INTO ARTICLE_FILIATIONS (ARTICLE_ID, ARTICLE_SOURCE_ID, IMPORT_ID)
+SELECT
+REEL_A.ID
+, REEL_SRC.ID AS ARTICLE_SOURCE_ID
+, IMP.ID AS IMPORT_ID
+FROM TXT_PRECEDENT AS PREC
+INNER JOIN ART_REELS AS REEL_A
+ON PREC.ID = REEL_A.TEXTE_ID
+INNER JOIN ART_REELS AS REEL_SRC
+ON PREC.PRECEDENT_ID = REEL_SRC.TEXTE_ID AND REEL_A.NUMERO = REEL_SRC.NUMERO
+LEFT JOIN ID_IMPORTS AS IMP
+ON IMP.CHAMBRE = CAST(PREC.CHAMBRE AS VARCHAR);

@@ -1,0 +1,60 @@
+# CI pipeline : rejeu à blanc (--no-publish) des seules sources touchées.
+# Les tests sont lancés par « CI : backend ». Aucun secret, aucun accès au lac ni à S3.
+name: "CI : pipeline"
+
+on:
+  pull_request:
+    paths: ["pipeline/**", ".github/workflows/ci-pipeline.yml"]
+  push:
+    branches: [main]
+    paths: ["pipeline/**", ".github/workflows/ci-pipeline.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.14"
+
+      - name: Installer les dépendances
+        run: uv sync --locked --dev
+
+      - name: Rejouer les sources touchées
+        env:
+          # PR : base de la PR ; push : commit précédent ; lancement manuel : vide (tout).
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            changed="$(git diff --name-only --no-renames "$BASE...HEAD")"
+          else
+            changed="pipeline/run.sh"
+          fi
+          sources="$(uv run python pipeline/changed_sources.py <<<"$changed")"
+          if [ -z "$sources" ]; then echo "Aucune source touchée."; exit 0; fi
+          echo "Sources : $sources"
+          status=0
+          for source in $sources; do
+            data="$RUNNER_TEMP/$source"
+            mkdir -p "$data"
+            uv run python -c "import duckdb, sys; duckdb.sql(\"SELECT 'DLR5L17N1' AS uid, 'exemple' AS titre\").write_parquet(sys.argv[1])" "$data/dossiers.parquet"
+            export "DW_SOURCE_$(tr a-z A-Z <<<"$source")_PATH=$data"
+            # Sans lac en CI, clair (qui lit lake.clair_pg) échoue : seul échec toléré.
+            if ! uv run python pipeline/run.py --no-publish "$source"; then
+              if [ "$source" = clair ]; then
+                echo "::warning::source clair non rejouée : pas de lac en CI"
+              else
+                status=1
+              fi
+            fi
+          done
+          exit "$status"

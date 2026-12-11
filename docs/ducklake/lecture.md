@@ -32,36 +32,50 @@ Le Postgres n'est pas joignable : il faut passer par Kubernetes.
 **1. Ouvrir un tunnel vers le Postgres**, dans un terminal à laisser ouvert :
 
 ```bash
-kubectl port-forward svc/base-rw 15432:5432
+kubectl port-forward -n projet-democracy-watch svc/base-rw 15432:5432
 ```
 
-**2. Charger les identifiants**, dans un autre terminal. Ces commandes lisent
-les valeurs dans les Secrets du namespace (`ducklake-lecture` pour Postgres, `s3` pour le bucket).
+**2. Écrire les identifiants**, dans un autre terminal :
 
 ```bash
-secret() { kubectl get secret "$1" -o jsonpath="{.data.$2}" | base64 -d; }
-export DUCKLAKE_PG_PORT=15432
-export DUCKLAKE_PG_USER=$(secret ducklake-lecture username)
-export DUCKLAKE_PG_PASSWORD=$(secret ducklake-lecture password)
-export DUCKLAKE_DATA_PATH=s3://d4g-projet-democracy-watch-lake/
-export S3_ACCESS_KEY_ID=$(secret s3 ACCESS_KEY_ID)
-export S3_ACCESS_SECRET_KEY=$(secret s3 ACCESS_SECRET_KEY)
+make lake-env
 ```
 
-Vous pouvez aussi copier ces valeurs dans votre `.env` (ignoré par git, cf. `.env.example`).
+La cible lit les Secrets du namespace (`ducklake-lecture` pour Postgres, `s3` pour le bucket) et
+écrit `.env.lecture` (ignoré par git, mode 600). Elle n'affiche aucune valeur et ne touche pas au
+`.env`.
+
+Le Secret `ducklake-lecture` et le rôle `ducklake_lecture` n'existent pas encore (à créer par
+l'équipe plateforme) : en attendant, la commande échoue, le dit et n'écrit rien.
+
+> [!WARNING]
+> La clé du Secret `s3` permet aussi d'écrire et de supprimer dans le bucket. Ne partagez pas
+> `.env.lecture` et supprimez-le quand vous n'en avez plus besoin.
 
 **3. Vérifier la connexion** : la commande affiche le dernier snapshot et les tables.
 
 ```bash
-uv run python -m pipeline.commit.ducklake.lake
+uv run --env-file .env.lecture python -m pipeline.commit.ducklake.lake
 ```
 
-**4. Requêter**, en Python :
+**4. Requêter**, en Python (script lancé avec `uv run --env-file .env.lecture`) :
 
 ```python
 from pipeline.commit.ducklake.lake import connect
 
 con = connect()  # lecture seule
-con.sql("SELECT * FROM lake.amendements LIMIT 10").show()
+con.sql('SELECT * FROM lake.dw_clair."AMENDEMENTS" LIMIT 10').show()
 ```
 
+## Dans un notebook marimo
+
+marimo n'est pas une dépendance du projet : `--with` l'ajoute le temps de la commande. Depuis la
+racine du dépôt, tunnel ouvert :
+
+```bash
+PYTHONPATH=. uv run --env-file .env.lecture --with marimo marimo edit
+```
+
+Les variables de `.env.lecture` sont alors dans l'environnement du notebook, et `PYTHONPATH=.`
+permet d'importer `connect()` comme ci-dessus. Une variable déjà exportée dans votre terminal
+l'emporte sur celle du fichier.

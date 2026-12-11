@@ -1,0 +1,5 @@
+-- Export Parquet d'une table publiée (rendu par run.py, une fois par table).
+-- Substitutions : {source}, {table}, {order} (colonnes de tri : clé primaire).
+COPY (SELECT * FROM lake.dw_{source}.{table} ORDER BY {order})
+  TO (getvariable('public_root') || getvariable('run_folder') || '{table}.parquet')
+  (FORMAT parquet, COMPRESSION zstd);

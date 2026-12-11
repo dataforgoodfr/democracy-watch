@@ -1,0 +1,18 @@
+-- Publication d'une table, mode fusion : run.py rend ce modèle une fois par table, dans
+-- la transaction du chargement. Substitutions : {source}, {table}, {key} (colonnes de la
+-- clé primaire, séparées par des virgules), {columns} (liste des colonnes du modèle ;
+-- les ENUM passent en VARCHAR, que le lac ne gère pas) et {changed} (condition « la ligne
+-- a changé » : une colonne hors clé diffère, created_at, updated_at et import_id exceptés).
+CREATE SCHEMA IF NOT EXISTS lake.dw_{source};
+CREATE TABLE IF NOT EXISTS lake.dw_{source}.{table} AS
+SELECT {columns} FROM staging.{source}.{table} WITH NO DATA;
+
+MERGE INTO lake.dw_{source}.{table} AS d
+USING (SELECT {columns} FROM staging.{source}.{table}) AS s
+USING ({key})
+WHEN MATCHED AND {changed} THEN UPDATE SET *
+WHEN NOT MATCHED THEN INSERT *;
+
+-- DuckLake n'accepte qu'une action UPDATE ou DELETE par MERGE : suppression à part.
+DELETE FROM lake.dw_{source}.{table}
+WHERE ({key}) NOT IN (SELECT {key} FROM staging.{source}.{table});
