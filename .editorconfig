@@ -1,0 +1,25 @@
+# Réglages communs à tous les éditeurs. Les hooks pre-commit appliquent les mêmes règles
+# sur les espaces et les fins de ligne ; ici elles s'appliquent dès l'enregistrement.
+root = true
+
+# Règles par défaut.
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+# Python (ruff), TOML et shell : indentés sur 4 espaces dans le dépôt.
+[*.{py,toml,sh}]
+indent_size = 4
+
+# SQL : indentation mixte dans le dépôt, laissée à sqruff et au fichier.
+[*.sql]
+indent_style = unset
+indent_size = unset
+
+# Make impose des tabulations.
+[Makefile]
+indent_style = tab
