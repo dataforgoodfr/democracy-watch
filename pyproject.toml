@@ -49,7 +49,7 @@ pg-scan = [
 
 [tool.pytest.ini_options]
 pythonpath = [".", "projection"]
-testpaths = ["tests", "projection", "pipeline/tests", "backend/tests"]
+testpaths = ["tests", "projection", "pipeline/tests", "backend/tests", "scripts"]
 
 [tool.ruff]
 line-length = 100
