@@ -2,16 +2,18 @@
 
 [← L'algorithme](01-algorithme.md) · [Sommaire](README.md) · [L'application →](03-application.md)
 
-Code : [`reading.py`](../../projection/algorithms/engine/reading.py).
+Code : [`reading.py`](../../projection/algorithms/engine/reading.py) ; le HTML est découpé en lignes
+par [`__init__.py`](../../projection/algorithms/engine/__init__.py).
 
 ```mermaid
 flowchart LR
-    H(["Dispositif HTML"]) --> L["Une ligne<br/>par paragraphe"]
+    H(["Dispositif HTML"]) --> L["Une ligne par paragraphe<br/>ou ligne de tableau"]
     L --> U["Découpage en<br/>instructions"]
     U --> I(["Une action,<br/>ou rien"])
 ```
 
-Une formule doit être reconnue **en entier**. Un mot de trop, et elle est refusée.
+Une formule doit être reconnue **en entier**. Un mot de trop, et elle est refusée. Seuls deux
+écarts de frappe sont admis : « A » sans accent en tête, et une espace avant une virgule.
 
 ## Ce qui est compris
 
@@ -37,11 +39,15 @@ Une formule doit être reconnue **en entier**. Un mot de trop, et elle est refus
 - Rédiger ainsi l'alinéa 2 :
 - Substituer aux alinéas 2 à 4 les deux alinéas suivants :
 - Compléter cet article par l'alinéa suivant :
+- Rétablir cet article dans la rédaction suivante :
 - Supprimer l'alinéa 2.
 - Supprimer cet article.
 
-Quand la formule finit par « : », les nouveaux alinéas suivent, un par paragraphe, chacun ouvert
-par un guillemet.
+« Rétablir … dans la rédaction suivante » se lit comme « Rédiger ainsi ».
+
+Quand la formule finit par « : », les nouveaux alinéas suivent, un par paragraphe. Ils sont en
+principe ouverts par un guillemet, mais pas toujours. Une ligne de tableau est un alinéa, ses
+cellules séparées d'une espace.
 
 ## Désigner l'endroit
 
@@ -56,12 +62,36 @@ par un guillemet.
 
 ## Plusieurs instructions
 
-Un amendement peut en contenir plusieurs, souvent numérotées « I. – », « II. – ».
+Un amendement peut en contenir plusieurs, souvent numérotées « I. – », « II. – ». Chaque ligne,
+dans l'ordre :
+
+1. prolonge l'instruction en cours si elle commence par un guillemet ou une minuscule
+   (« le mot : », « « b » ») ;
+2. après une formule finie par « : », reste dans le bloc d'alinéas, numérotation comprise, sauf si
+   elle ouvre une instruction : « En conséquence », un lieu propre aux amendements (« À
+   l'alinéa 3, »), « Après le mot », ou un verbe à l'infinitif en tête ou après un lieu
+   (« Supprimer », « Au même alinéa, insérer »). Un texte de loi cité emploie le passif (« sont
+   insérés ») et ne clôt donc pas le bloc ;
+3. sinon, ouvre une nouvelle instruction.
+
+Des mots cités tiennent dans un paragraphe : une citation sur plusieurs paragraphes est un bloc.
+
+## Les renvois
+
+Une instruction peut renvoyer à **la précédente**.
+
+| On écrit | On reprend |
+|---|---|
+| au même alinéa | son alinéa |
+| à la même phrase | sa phrase |
+| procéder à la même substitution à l'alinéa 5 | son action, ailleurs |
+| au même alinéa 4, à la même première phrase | rien : tout est dit |
+
+Le renvoi est refusé si la précédente est incomprise, vise plusieurs alinéas ou en insère.
+Il l'est aussi pour répéter une phrase réécrite ou une action sur « la seconde occurrence ».
 
 ## Ce qui n'est pas compris
 
-- les renvois : « le même alinéa », « la même substitution » ;
+- les renvois à une instruction plus ancienne que la précédente ;
 - les subdivisions : « le 3° de l'alinéa 5 » ;
-- « rétablir cet article dans la rédaction suivante » ;
 - les titres et les intitulés ;
-- un dispositif avec du contenu hors des paragraphes, un tableau par exemple.

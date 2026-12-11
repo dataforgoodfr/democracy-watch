@@ -2,7 +2,7 @@
 
 [← La lecture](02-lecture.md) · [Sommaire](README.md) · [Les données →](04-classes.md)
 
-Code : [`actions.py`](../../projection/algorithms/engine/actions.py) et
+Code : [`actions/`](../../projection/algorithms/engine/actions/__init__.py) et
 [`writing.py`](../../projection/algorithms/engine/writing.py).
 
 ## Garder les bons numéros
@@ -27,7 +27,7 @@ Insérer ou supprimer ne change aucun numéro. « L'alinéa 3 » reste l'alinéa
 - un article supprimé ou réécrit en entier.
 
 Un amendement qui essaie est laissé de côté. En revanche, on peut encore insérer à côté d'un alinéa
-supprimé.
+supprimé, et rétablir un article supprimé à une lecture précédente.
 
 ## Retrouver les mots cités
 

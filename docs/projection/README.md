@@ -90,6 +90,8 @@ amendment = {
     "sort": "Adopté",
     "parent_uid": None,
     "date_sort": "2026-01-15",
+    "tri_amendement": None,
+    "id_identique": None,
 }
 
 Engine().predict(articles, [amendment])
@@ -100,20 +102,8 @@ Pour mesurer ses résultats, voir [le système d'évaluation](../systeme-eval.md
 
 ## Le code
 
-Tout est dans [`projection/algorithms/engine/`](../../projection/algorithms/engine/) :
-
-| Fichier | Rôle |
-|---|---|
-| [`reading.py`](../../projection/algorithms/engine/reading.py) | Comprendre les amendements |
-| [`actions.py`](../../projection/algorithms/engine/actions.py) | Modifier un article |
-| [`usecases.py`](../../projection/algorithms/engine/usecases.py) | Prévisualiser et rejouer |
-| [`attribution.py`](../../projection/algorithms/engine/attribution.py) | Dire qui a écrit quoi |
-| [`__init__.py`](../../projection/algorithms/engine/__init__.py) | Brancher l'évaluation |
-| [`test_engine.py`](../../projection/algorithms/engine/test_engine.py) | Les formules vérifiées |
-| [`test_patch.py`](../../projection/algorithms/engine/test_patch.py) | Les diffs et les refus vérifiés |
-| [`test_attribution.py`](../../projection/algorithms/engine/test_attribution.py) | L'attribution vérifiée |
-
-Le découpage complet est dans [l'architecture](05-architecture.md).
+Tout est dans [`projection/algorithms/engine/`](../../projection/algorithms/engine/), tests
+compris (`test_*.py`). Le rôle de chaque module est dans [l'architecture](05-architecture.md).
 
 ## Pour aller plus loin
 
