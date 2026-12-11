@@ -1,5 +1,5 @@
 import type { BadgeVariants } from '@/components/ui/badge'
-import type { Change, ProjectionAmendment } from '~/types/projection'
+import type { Alinea, Change, ProjectionAmendment } from '~/types/projection'
 
 export const NEW_ARTICLES_ANCHOR = 'articles-additionnels'
 
@@ -63,13 +63,6 @@ export function insertionKey(change: Change): string {
   return change.inserted_after ?? `debut:${change.article}`
 }
 
-export function changeTarget(change: Change): string {
-  if (change.article === null) return NEW_ARTICLES_ANCHOR
-  return (
-    change.alinea_id ?? change.inserted_after ?? articleAnchor(change.article)
-  )
-}
-
 export function touchedAlineas(amendment: ProjectionAmendment): Set<string> {
   return new Set(
     amendment.changes
@@ -87,6 +80,36 @@ export function countByAlinea(
       counts.set(id, (counts.get(id) ?? 0) + 1)
   }
   return counts
+}
+
+export type ExcerptLine =
+  | { kind: 'alinea'; alinea: Alinea; rank: number }
+  | { kind: 'gap'; count: number; after: number }
+
+export function excerpt(
+  alineas: Alinea[],
+  focus: Set<string>,
+  context = 1
+): ExcerptLine[] {
+  const shown = new Set<number>()
+  alineas.forEach((alinea, index) => {
+    if (!focus.has(alinea.id)) return
+    for (let near = index - context; near <= index + context; near++)
+      shown.add(near)
+  })
+  const lines: ExcerptLine[] = []
+  let gap = 0
+  alineas.forEach((alinea, index) => {
+    if (!shown.has(index)) {
+      gap++
+      return
+    }
+    if (gap) lines.push({ kind: 'gap', count: gap, after: index - gap })
+    gap = 0
+    lines.push({ kind: 'alinea', alinea, rank: index + 1 })
+  })
+  if (gap) lines.push({ kind: 'gap', count: gap, after: alineas.length - gap })
+  return lines
 }
 
 export function targetedArticle(label: string | null): string | null {

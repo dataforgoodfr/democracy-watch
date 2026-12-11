@@ -11,7 +11,7 @@
   const props = defineProps<{
     articles: ProjectionArticle[]
     amendments: ProjectionAmendment[]
-    selected: ProjectionAmendment | null
+    selected: ProjectionAmendment
     counts: Map<string, number>
   }>()
   defineEmits<{ filter: [alineaId: string]; select: [uid: string] }>()
@@ -19,7 +19,7 @@
   const changed = computed(
     () =>
       new Map(
-        (props.selected?.changes ?? [])
+        props.selected.changes
           .filter(c => c.alinea_id !== null)
           .map(c => [c.alinea_id, c])
       )
@@ -27,7 +27,7 @@
 
   const inserted = computed(() => {
     const byKey = new Map<string, Change[]>()
-    for (const change of props.selected?.changes ?? []) {
+    for (const change of props.selected.changes) {
       if (change.alinea_id !== null || change.article === null) continue
       const key = insertionKey(change)
       byKey.set(key, [...(byKey.get(key) ?? []), change])
@@ -35,8 +35,14 @@
     return byKey
   })
 
+  const touched = computed(() =>
+    props.articles.filter(article =>
+      props.selected.changes.some(c => c.article === article.number)
+    )
+  )
+
   const newArticles = computed(() =>
-    (props.selected?.changes ?? []).filter(c => c.article === null)
+    props.selected.changes.filter(c => c.article === null)
   )
 
   const byArticle = computed(() => {
@@ -48,9 +54,17 @@
     return counts
   })
 
+  function lines(article: ProjectionArticle) {
+    const focus = touchedAlineas(props.selected)
+    const first = article.alineas[0]
+    if (first && inserted.value.has(`debut:${article.number}`))
+      focus.add(first.id)
+    return excerpt(article.alineas, focus)
+  }
+
   function others(alineaId: string): ProjectionAmendment[] {
     return props.amendments.filter(
-      a => a.uid !== props.selected?.uid && touchedAlineas(a).has(alineaId)
+      a => a.uid !== props.selected.uid && touchedAlineas(a).has(alineaId)
     )
   }
 </script>
@@ -58,7 +72,7 @@
 <template>
   <div class="flex flex-col gap-dw-10v">
     <article
-      v-for="article in articles"
+      v-for="article in touched"
       :id="articleAnchor(article.number)"
       :key="article.number"
       class="flex flex-col gap-dw-4v"
@@ -86,87 +100,105 @@
         }}
       </p>
 
-      <template v-if="selected">
-        <ProjectionProposal
-          v-for="(change, rank) in inserted.get(`debut:${article.number}`) ??
-          []"
-          :key="rank"
-          :amendment="selected"
-          :change="change"
-        />
-      </template>
+      <ProjectionProposal
+        v-for="(change, rank) in inserted.get(`debut:${article.number}`) ?? []"
+        :key="rank"
+        :amendment="selected"
+        :change="change"
+      />
 
-      <template v-for="(alinea, index) in article.alineas" :key="alinea.id">
-        <div
-          :id="alinea.id"
-          class="flex items-start gap-dw-3v"
-          :class="
-            changed.has(alinea.id)
-              ? '-mx-dw-3v border-l-4 border-dw-bordure-action bg-dw-fond-selection p-dw-3v'
-              : ''
-          "
+      <template
+        v-for="line in lines(article)"
+        :key="line.kind === 'gap' ? `gap-${line.after}` : line.alinea.id"
+      >
+        <p
+          v-if="line.kind === 'gap'"
+          class="pl-15 text-sm text-dw-texte-mention italic"
+          data-testid="gap"
         >
-          <span
-            class="mt-0.5 w-12 shrink-0 rounded-dw-pilule px-dw-2v text-center text-xs font-bold"
-            :class="
-              changed.has(alinea.id)
-                ? 'bg-dw-fond-action text-dw-texte-inverse'
-                : 'bg-dw-fond-neutre text-dw-texte-mention'
-            "
-            :aria-label="`alinéa ${index + 1}`"
-            >al. {{ index + 1 }}</span
-          >
-          <div class="flex min-w-0 flex-1 flex-col gap-dw-3v">
-            <p class="font-loi leading-relaxed" data-testid="alinea">
-              {{ alinea.text }}
-            </p>
-            <template v-if="selected && changed.has(alinea.id)">
-              <ProjectionProposal
-                :amendment="selected"
-                :change="changed.get(alinea.id)!"
-              />
-              <div v-if="others(alinea.id).length" class="flex flex-col">
-                <p
-                  class="text-xs font-bold tracking-wide text-dw-texte-mention uppercase"
-                >
-                  Autres amendements sur l'alinéa {{ index + 1 }}
-                </p>
-                <ul class="flex flex-col">
-                  <li v-for="other in others(alinea.id)" :key="other.uid">
-                    <Button
-                      variant="link"
-                      size="xs"
-                      class="max-w-full px-0"
-                      data-testid="other-amendment"
-                      @click="$emit('select', other.uid)"
-                    >
-                      <span class="truncate">
-                        n°{{ other.number }}
-                        <template v-if="other.author">
-                          - {{ other.author }}</template
-                        >
-                      </span>
-                    </Button>
-                  </li>
-                </ul>
-              </div>
-            </template>
-          </div>
-          <Button
-            v-if="counts.get(alinea.id)"
-            variant="outline"
-            size="xs"
-            class="rounded-dw-pilule"
-            :aria-label="`Filtrer les amendements de l'alinéa ${index + 1}`"
-            @click="$emit('filter', alinea.id)"
-          >
-            {{ plural(counts.get(alinea.id) ?? 0, 'amdt') }}
-            <ArrowRight data-icon="inline-end" aria-hidden="true" />
-          </Button>
-        </div>
-        <template v-if="selected">
+          {{
+            line.count > 1
+              ? `${line.count} alinéas inchangés`
+              : '1 alinéa inchangé'
+          }}
+        </p>
+        <template v-else>
           <div
-            v-for="(change, rank) in inserted.get(alinea.id) ?? []"
+            :id="line.alinea.id"
+            data-testid="alinea"
+            class="flex items-start gap-dw-3v"
+            :class="
+              changed.has(line.alinea.id)
+                ? '-mx-dw-3v border-l-4 border-dw-bordure-action bg-dw-fond-selection p-dw-3v'
+                : ''
+            "
+          >
+            <span
+              class="mt-0.5 w-12 shrink-0 rounded-dw-pilule px-dw-2v text-center text-xs font-bold"
+              :class="
+                changed.has(line.alinea.id)
+                  ? 'bg-dw-fond-action text-dw-texte-inverse'
+                  : 'bg-dw-fond-neutre text-dw-texte-mention'
+              "
+              :aria-label="`alinéa ${line.rank}`"
+              >al. {{ line.rank }}</span
+            >
+            <div class="flex min-w-0 flex-1 flex-col gap-dw-3v">
+              <p
+                v-if="!changed.has(line.alinea.id)"
+                class="line-clamp-2 font-loi leading-relaxed text-dw-texte-mention"
+              >
+                {{ line.alinea.text }}
+              </p>
+              <template v-else>
+                <ProjectionProposal
+                  :amendment="selected"
+                  :change="changed.get(line.alinea.id)!"
+                />
+                <div v-if="others(line.alinea.id).length" class="flex flex-col">
+                  <p
+                    class="text-xs font-bold tracking-wide text-dw-texte-mention uppercase"
+                  >
+                    Autres amendements sur l'alinéa {{ line.rank }}
+                  </p>
+                  <ul class="flex flex-col">
+                    <li
+                      v-for="other in others(line.alinea.id)"
+                      :key="other.uid"
+                    >
+                      <Button
+                        variant="link"
+                        size="xs"
+                        class="max-w-full px-0"
+                        data-testid="other-amendment"
+                        @click="$emit('select', other.uid)"
+                      >
+                        <span class="truncate">
+                          n°{{ other.number }}
+                          <template v-if="other.author">
+                            - {{ other.author }}</template
+                          >
+                        </span>
+                      </Button>
+                    </li>
+                  </ul>
+                </div>
+              </template>
+            </div>
+            <Button
+              v-if="counts.get(line.alinea.id)"
+              variant="outline"
+              size="xs"
+              class="rounded-dw-pilule"
+              :aria-label="`Filtrer les amendements de l'alinéa ${line.rank}`"
+              @click="$emit('filter', line.alinea.id)"
+            >
+              {{ plural(counts.get(line.alinea.id) ?? 0, 'amdt') }}
+              <ArrowRight data-icon="inline-end" aria-hidden="true" />
+            </Button>
+          </div>
+          <div
+            v-for="(change, rank) in inserted.get(line.alinea.id) ?? []"
             :key="rank"
             class="ml-15"
             data-testid="inserted"
@@ -178,7 +210,7 @@
     </article>
 
     <section
-      v-if="selected && newArticles.length"
+      v-if="newArticles.length"
       :id="NEW_ARTICLES_ANCHOR"
       class="flex flex-col gap-dw-4v"
     >
