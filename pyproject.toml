@@ -29,12 +29,13 @@ dev = [
     "httpx2>=2.16.2",
     "prek>=0.6.0",
     "pytest>=9.1.1",
+    "sqruff>=0.44.0",
     "ty>=0.0.95",
 ]
 
 [tool.pytest.ini_options]
 pythonpath = [".", "projection"]
-testpaths = ["tests", "projection", "backend/tests"]
+testpaths = ["tests", "projection", "backend/tests", "pipeline/tests"]
 
 [tool.ruff]
 line-length = 100

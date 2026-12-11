@@ -1,6 +1,8 @@
 # Évalue les algorithmes de projection sur chaque PR prête pour relecture qui touche projection/ :
 # dev et test à chaque push. Les brouillons ne sont pas évalués : pendant le développement, on
-# évalue dev en local. Les scores sont dans le résumé du job, pas en commentaire de la PR.
+# évalue dev en local. Les scores sont dans le résumé du job, pas en commentaire de la PR, et
+# publiés sur Hugging Face (un fichier par corpus, split, branche et commit), sans attendre le merge.
+# Une PR venant d'un fork n'a pas le secret HF_TOKEN : elle est évaluée, mais rien n'est publié.
 name: Evaluation
 
 on:
@@ -21,6 +23,8 @@ jobs:
     env:
       SPLIT: ${{ matrix.split }}
       COMMIT: ${{ github.event.pull_request.head.sha }}
+      BRANCH: ${{ github.head_ref }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
     steps:
       - uses: actions/checkout@v5
 
@@ -37,11 +41,33 @@ jobs:
         run: uv run python -m scripts.eval_corpus download --split "$SPLIT"
 
       - name: Evaluate
+        # bash avec pipefail : un plantage de l'évaluation fait échouer l'étape malgré `| tee`
+        shell: bash
         run: |
-          uv run python -m projection.eval.run --split "$SPLIT" | tee eval.txt
+          uv run python -m projection.eval.run --split "$SPLIT" --jsonl scores.jsonl | tee eval.txt
           {
             echo "### Evaluation on \`$SPLIT\`, commit \`${COMMIT:0:7}\`"
             echo '```text'
             cat eval.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish the scores to Hugging Face
+        if: ${{ env.HF_TOKEN != '' }}
+        # Le nom et la version du corpus (manifeste) séparent les scores de corpus différents
+        # Une ligne par algorithme et sous-ensemble ; on y ajoute la date de soumission (pour trier
+        # du plus récent au plus ancien), la branche et le commit. Deux envois : l'historique (un
+        # fichier par commit) et le dernier état de la branche (latest/, écrasé à chaque push ; les
+        # « / » du nom de branche y deviennent « -- »)
+        run: |
+          CORPUS=$(jq -r .nom projection/eval/manifest.json)
+          VERSION=$(jq -r '.version[:8]' projection/eval/manifest.json)
+          jq -c --arg branch "$BRANCH" --arg commit "$COMMIT" \
+            '{date: (now | todate), corpus, version, split, branch: $branch, commit: $commit} + .' \
+            scores.jsonl > published.jsonl
+          uv run hf upload DataForGood/democracy-watch-projection-eval-results published.jsonl \
+            "scores/$CORPUS/$VERSION/$SPLIT/$BRANCH/$COMMIT.jsonl" --repo-type dataset \
+            --commit-message "Scores $SPLIT de $BRANCH ($COMMIT)"
+          uv run hf upload DataForGood/democracy-watch-projection-eval-results published.jsonl \
+            "latest/$CORPUS/$VERSION/$SPLIT/${BRANCH//\//--}.jsonl" --repo-type dataset \
+            --commit-message "Derniers scores $SPLIT de $BRANCH ($COMMIT)"

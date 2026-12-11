@@ -1,0 +1,33 @@
+# Configuration du linter SQL (sqruff) pour la pipeline DuckDB.
+
+[sqruff]
+dialect = duckdb
+
+# Par défaut, sqruff ignore silencieusement les fichiers dépassant 20 Ko : 0 désactive ce seuil.
+large_file_skip_byte_limit = 0
+
+# Par défaut, sqruff limite la profondeur d'analyse à 600 (dépassée par les appels
+# imbriqués de `replace(...)` dans `amendements.sql`) : 0 désactive ce seuil.
+max_parse_depth = 0
+
+# Désactive la limite à 80 caractères : les commentaires métier et COMMENT ON sont souvent longs.
+max_line_length = 0
+
+# Règles exclues pour rester compatible avec les conventions du projet et la syntaxe DuckDB :
+# - AL04 : faux positifs lorsqu'une requête et une sous-requête utilisent des tables homonymes dans des schémas distincts.
+# - CP03 : mélange assumé entre fonctions SQL standard en majuscules (MAX, COALESCE) et fonctions DuckDB en minuscules (json_extract_string, list_concat).
+# - CP05 : faux positifs sur les paramètres non typés des macros DuckDB (`CREATE OR REPLACE MACRO f(p)`).
+# - LT01 : faux positifs d'espacement sur les littéraux STRUCT ({...}) et les alias WITH ORDINALITY AS alias(col1, col2).
+# - LT02 : l'alignement des clauses WHERE / AND du projet diffère de l'indentation stricte par défaut.
+# - LT05 : longueur de ligne désactivée (cohérent avec max_line_length = 0).
+# - RF01 : faux positifs sur l'accès par point aux champs de STRUCT DuckDB ; les tables et colonnes sont vérifiées par le dry-run DuckDB.
+exclude_rules = AL04,CP03,CP05,LT01,LT02,LT05,RF01
+
+[sqruff:rules:capitalisation.keywords]
+capitalisation_policy = upper
+
+[sqruff:rules:capitalisation.literals]
+capitalisation_policy = upper
+
+[sqruff:rules:capitalisation.types]
+extended_capitalisation_policy = upper
