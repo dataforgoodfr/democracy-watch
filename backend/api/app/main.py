@@ -5,15 +5,19 @@ import httpx
 from anyio import CancelScope, to_thread
 from fastapi import APIRouter, Depends, FastAPI
 
+from .amendements.router import router as amendements_router
+from .articles.router import router as articles_router
 from .core.config import Settings
 from .core.errors import ERROR_RESPONSES, install_error_handlers
 from .core.health import router as health_router
 from .core.removed_parameters import reject_removed_parameters
 from .core.security import require_access
+from .dossiers.router import router as dossiers_router
 from .groupes_politiques.router import router as groupes_router
 from .organes.router import router as organes_router
 from .personnes.router import router as personnes_router
 from .providers import open_database
+from .textes.router import router as textes_router
 
 
 def create_app(config: Settings | None = None) -> FastAPI:
@@ -54,6 +58,11 @@ def create_app(config: Settings | None = None) -> FastAPI:
         responses=ERROR_RESPONSES,
     )
     for router in (
+        # Travail législatif, du haut vers le bas de la hiérarchie.
+        dossiers_router,
+        textes_router,
+        articles_router,
+        amendements_router,
         # Acteurs.
         organes_router,
         groupes_router,
