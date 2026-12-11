@@ -12,6 +12,9 @@ import duckdb
 
 from .core.config import Settings
 from .core.database import quote
+from .groupes_politiques.adapter import VIEW as GROUPES
+from .organes.adapter import VIEW as ORGANES
+from .personnes.adapter import VIEW as PERSONNES
 
 # Modèle de la pipeline, copié tel quel dans l'image Docker.
 MODEL_BLOCKS = Path(__file__).resolve().parents[3] / "pipeline/sql/20_model/legal"
@@ -30,7 +33,7 @@ TABLES = (
     "periodes_legislatives",
 )
 # Une vue par route : les jointures et libellés y sont faits une fois.
-VIEWS: tuple[str, ...] = ()
+VIEWS = (ORGANES, GROUPES, PERSONNES)
 
 logger = logging.getLogger(__name__)
 
