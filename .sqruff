@@ -1,5 +1,8 @@
 # Configuration du linter SQL (sqruff) pour la pipeline DuckDB.
 
+# ---------------------------------------------------------------------------
+# Section transversale : dialecte, limites et règles exclues.
+# ---------------------------------------------------------------------------
 [sqruff]
 dialect = duckdb
 
@@ -21,7 +24,79 @@ max_line_length = 0
 # - LT02 : l'alignement des clauses WHERE / AND du projet diffère de l'indentation stricte par défaut.
 # - LT05 : longueur de ligne désactivée (cohérent avec max_line_length = 0).
 # - RF01 : faux positifs sur l'accès par point aux champs de STRUCT DuckDB ; les tables et colonnes sont vérifiées par le dry-run DuckDB.
-exclude_rules = AL04,CP03,CP05,LT01,LT02,LT05,RF01
+# - AL09 (aliasing.self_alias.column) : les auto-alias de colonnes explicites sont tolérés (cf. prefer_quoted_identifiers ci-dessous).
+# - ST01 (structure.else_null) : un ELSE NULL explicite dans un CASE est toléré pour la lisibilité.
+# - ST06 (structure.column_order) : l'ordre wildcard / colonnes simples / calculs dans le SELECT n'est pas imposé.
+exclude_rules = AL04,CP03,CP05,LT01,LT02,LT05,RF01,AL09,ST01,ST06
+
+# CPU processes to use while linting.
+# The default is "single threaded" to allow easy debugging, but this
+# is often undesirable at scale.
+# If positive, just implies number of processes.
+# If negative or zero, implies number_of_cpus - specified_number.
+# e.g. -1 means use all processors but one. 0 means all cpus.
+processes = -1
+
+# # If using the dbt templater, we recommend setting the project dir.
+# [sqruff:templater:dbt]
+# project_dir = ./
+# profiles_dir = ~/.dbt
+# profile = default
+# target = dev
+
+# ---------------------------------------------------------------------------
+# Indentation.
+# ---------------------------------------------------------------------------
+[sqruff:indentation]
+indent_unit = space
+tab_space_size = 2
+indented_joins = False
+indented_ctes = False
+indented_using_on = True
+indented_on_contents = True
+indented_then = True
+indented_then_contents = True
+implicit_indents = forbid
+template_blocks_indent = True
+
+# ---------------------------------------------------------------------------
+# Règles, groupées par famille (ordre alphabétique des familles et des règles).
+# ---------------------------------------------------------------------------
+
+# --- aliasing ---
+[sqruff:rules:aliasing.column]
+aliasing = explicit
+
+[sqruff:rules:aliasing.expression]
+allow_scalar = False
+
+[sqruff:rules:aliasing.length]
+min_alias_length = 3
+
+[sqruff:rules:aliasing.self_alias.column]
+prefer_quoted_identifiers = False
+
+[sqruff:rules:aliasing.table]
+aliasing = explicit
+
+# --- ambiguous ---
+[sqruff:rules:ambiguous.column_references]
+group_by_and_order_by_style = consistent
+
+[sqruff:rules:ambiguous.distinct]
+
+[sqruff:rules:ambiguous.join]
+fully_qualify_join_types = inner
+
+[sqruff:rules:ambiguous.union]
+
+# --- capitalisation ---
+[sqruff:rules:capitalisation.functions]
+extended_capitalisation_policy = upper
+
+[sqruff:rules:capitalisation.identifiers]
+extended_capitalisation_policy = upper
+unquoted_identifiers_policy = all
 
 [sqruff:rules:capitalisation.keywords]
 capitalisation_policy = upper
@@ -31,3 +106,146 @@ capitalisation_policy = upper
 
 [sqruff:rules:capitalisation.types]
 extended_capitalisation_policy = upper
+
+# --- convention ---
+[sqruff:rules:convention.casting_style]
+preferred_type_casting_style = consistent
+
+[sqruff:rules:convention.coalesce]
+
+[sqruff:rules:convention.count_rows]
+prefer_count_0 = False
+prefer_count_1 = True
+
+[sqruff:rules:convention.is_null]
+
+[sqruff:rules:convention.join_condition]
+
+[sqruff:rules:convention.left_join]
+
+[sqruff:rules:convention.not_equal]
+preferred_not_equal_style = c_style
+
+[sqruff:rules:convention.select_trailing_comma]
+select_clause_trailing_comma = forbid
+
+[sqruff:rules:convention.statement_brackets]
+
+[sqruff:rules:convention.terminator]
+require_final_semicolon = False
+
+# --- jinja ---
+[sqruff:rules:jinja.padding]
+single_space = True
+
+# --- layout ---
+[sqruff:rules:layout.cte_bracket]
+
+[sqruff:rules:layout.cte_newline]
+
+[sqruff:rules:layout.end_of_file]
+
+[sqruff:rules:layout.functions]
+no_space_after_function_name = True
+
+[sqruff:rules:layout.keyword_newline]
+
+[sqruff:rules:layout.long_lines]
+ignore_comment_clauses = True
+ignore_comment_lines = True
+
+[sqruff:rules:layout.newlines]
+maximum_empty_lines_between_batches = 1
+maximum_empty_lines_between_statements = 1
+maximum_empty_lines_inside_statements = 1
+
+[sqruff:rules:layout.select_modifiers]
+
+[sqruff:rules:layout.select_targets]
+single_target_policy = same_line
+wildcard_policy = single
+
+[sqruff:rules:layout.set_operators]
+set_operator_on_new_line = ['UNION', 'UNION ALL']
+
+[sqruff:rules:layout.spacing]
+no_trailing_whitespace = True
+extra_whitespace = False
+
+[sqruff:rules:layout.start_of_file]
+
+# --- references ---
+# La règle porte sur les identifiants non quotés qui sont des mots-clés : le réglage
+# actif est `unquoted_identifiers_policy` (défaut sqruff : aliases). On le passe à
+# `all` pour couvrir toutes les positions, pas seulement les alias. La variante
+# `quoted_identifiers_policy` (qui ciblerait les identifiants quotés) est laissée
+# à `none` : quoté, un mot-clé reste un identifiant valide en DuckDB.
+[sqruff:rules:references.keywords]
+unquoted_identifiers_policy = all
+
+[sqruff:rules:references.quoting]
+force_quote_identifier = False
+case_sensitive = False
+
+[sqruff:rules:references.special_chars]
+allow_space_in_identifier = False
+
+# --- structure ---
+[sqruff:rules:structure.consecutive_semicolons]
+
+[sqruff:rules:structure.join_condition_order]
+preferred_first_table_in_join_clause = earlier
+
+[sqruff:structure:nested_case]
+
+[sqruff:rules:structure.simple_case]
+
+[sqruff:rules:structure.subquery]
+forbid_subquery_in = both
+
+[sqruff:rules:structure.unused_cte]
+
+[sqruff:rules:structure.unused_join]
+
+# ---------------------------------------------------------------------------
+# Layout des types de segments (ordre alphabétique).
+# ---------------------------------------------------------------------------
+[sqruff:layout:type:alias_expression]
+spacing_before = align
+align_within = select_clause
+align_scope = bracketed
+# alignment_coordinate_space = source
+
+[sqruff:layout:type:binary_operator]
+line_position = leading
+
+[sqruff:layout:type:comma]
+spacing_before = touch
+line_position = leading
+# line_position = leading:attached
+# line_position = leading:align-following
+spacing_after = single
+
+[sqruff:layout:type:comparison_operator]
+line_position = leading
+
+[sqruff:layout:type:groupby_clause]
+keyword_line_position = leading
+
+[sqruff:layout:type:having_clause]
+keyword_line_position = leading
+
+[sqruff:layout:type:join_on_condition]
+line_position = alone
+keyword_line_position = leading
+
+[sqruff:layout:type:orderby_clause]
+keyword_line_position = leading
+keyword_line_position_exclusions = window_specification, aggregate_order_by
+
+[sqruff:layout:type:partitionby_clause]
+keyword_line_position = leading
+
+[sqruff:layout:type:where_clause]
+line_position = alone
+keyword_line_position = leading
