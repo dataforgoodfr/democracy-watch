@@ -1,5 +1,19 @@
 <script setup lang="ts">
+  import { Search } from '@lucide/vue'
+  import { Badge } from '@/components/ui/badge'
   import { Button } from '@/components/ui/button'
+  import {
+    InputGroup,
+    InputGroupAddon,
+    InputGroupInput
+  } from '@/components/ui/input-group'
+  import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue
+  } from '@/components/ui/select'
 
   const route = useRoute()
   const textUid = computed(() => String(route.params.uid))
@@ -10,9 +24,14 @@
   )
 
   const { data: projection, status, error } = useProjection(textUid, algorithm)
+  const { data: algorithms } = useAlgorithms()
+  const algorithmNames = computed(
+    () => algorithms.value?.names ?? [algorithm.value]
+  )
 
   const selectedUid = ref<string | null>(null)
   const alineaFilter = ref<string | null>(null)
+  const search = ref('')
 
   const selected = computed(
     () =>
@@ -23,25 +42,45 @@
     countByAlinea(projection.value?.amendments ?? [])
   )
   const amendments = computed(() => {
-    const all = projection.value?.amendments ?? []
     const filter = alineaFilter.value
-    return filter ? all.filter(a => touchedAlineas(a).has(filter)) : all
+    return (projection.value?.amendments ?? []).filter(
+      a =>
+        (!filter || touchedAlineas(a).has(filter)) &&
+        matchesSearch(a, search.value)
+    )
   })
+  const filtered = computed(() => !!alineaFilter.value || !!search.value)
 
   useHead({
     title: computed(() => projection.value?.title ?? 'Projection')
   })
+
+  function reset() {
+    alineaFilter.value = null
+    search.value = ''
+  }
+
+  async function changeAlgorithm(name: unknown) {
+    if (typeof name !== 'string') return
+    await navigateTo({ query: { ...route.query, algorithme: name } })
+  }
 
   const textPanel = useTemplateRef<HTMLElement>('textPanel')
 
   async function select(uid: string) {
     selectedUid.value = uid
     const change = selected.value?.changes[0]
-    if (!change) return
+    const panel = textPanel.value
+    if (!change || !panel) return
     await nextTick()
-    textPanel.value
-      ?.querySelector(`[id="${changeTarget(change)}"]`)
-      ?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    const target = panel.querySelector(`[id="${changeTarget(change)}"]`)
+    if (!target) return
+    const offset =
+      target.getBoundingClientRect().top - panel.getBoundingClientRect().top
+    panel.scrollTo({
+      top: panel.scrollTop + offset - panel.clientHeight / 10,
+      behavior: 'smooth'
+    })
   }
 </script>
 
@@ -59,37 +98,66 @@
     </p>
 
     <template v-else-if="projection">
-      <header class="flex flex-col gap-dw-2v">
-        <h1 class="text-2xl font-bold text-dw-texte-titre">
+      <header class="flex flex-col gap-dw-3v">
+        <div class="flex flex-wrap gap-dw-2v">
+          <Badge variant="secondary" class="rounded-dw-sm">
+            {{ textType(projection.text_uid) }}
+          </Badge>
+          <Badge
+            v-if="textNumber(projection.text_uid)"
+            variant="outline"
+            class="rounded-dw-sm"
+          >
+            N° {{ textNumber(projection.text_uid) }}
+          </Badge>
+        </div>
+        <h1
+          class="line-clamp-2 text-2xl font-bold text-dw-texte-titre"
+          :title="projection.title"
+        >
           {{ projection.title }}
         </h1>
-        <p class="text-sm text-dw-texte-mention">
-          {{ projection.text_uid }}, projection par l'algorithme
-          {{ projection.algorithm }}
-        </p>
       </header>
 
-      <div class="grid gap-dw-6v md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div
+        class="grid gap-dw-6v md:h-[calc(100dvh-18rem)] md:min-h-96 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
         <div
-          class="overflow-hidden rounded-dw-md border border-dw-bordure-defaut bg-dw-fond-surface"
+          class="flex min-h-0 flex-col overflow-hidden rounded-dw-md border border-dw-bordure-defaut bg-dw-fond-surface"
         >
           <div
-            class="flex items-center gap-dw-2v border-b border-dw-bordure-defaut px-dw-4v py-dw-3v"
+            class="flex flex-col gap-dw-3v border-b border-dw-bordure-defaut p-dw-4v"
           >
-            <h2 class="font-bold text-dw-texte-titre" data-testid="count">
-              {{ plural(amendments.length, 'amendement') }}
-            </h2>
-            <Button
-              v-if="alineaFilter"
-              variant="link"
-              size="xs"
-              class="ml-auto"
-              @click="alineaFilter = null"
-            >
-              Réinitialiser
-            </Button>
+            <InputGroup class="bg-dw-fond-surface">
+              <InputGroupInput
+                v-model="search"
+                placeholder="Rechercher par numéro, auteur, article"
+                aria-label="Rechercher un amendement"
+                data-testid="amendment-search"
+              />
+              <InputGroupAddon>
+                <Search />
+              </InputGroupAddon>
+            </InputGroup>
+            <div class="flex items-center gap-dw-2v">
+              <h2 class="font-bold text-dw-texte-titre" data-testid="count">
+                {{ plural(amendments.length, 'amendement') }}
+              </h2>
+              <Button
+                v-if="filtered"
+                variant="link"
+                size="xs"
+                class="ml-auto"
+                @click="reset"
+              >
+                Réinitialiser
+              </Button>
+            </div>
           </div>
-          <ul class="divide-y divide-dw-bordure-defaut">
+          <ul
+            class="min-h-0 flex-1 divide-y divide-dw-bordure-defaut overflow-y-auto"
+            data-testid="amendment-list"
+          >
             <li v-for="amendment in amendments" :key="amendment.uid">
               <ProjectionAmendmentItem
                 :amendment="amendment"
@@ -101,15 +169,50 @@
         </div>
 
         <div
-          ref="textPanel"
-          class="max-h-[calc(100vh-var(--spacing-dw-8v))] overflow-y-auto rounded-dw-md border border-dw-bordure-defaut bg-dw-fond-surface p-dw-6v md:sticky md:top-dw-4v"
+          class="flex min-h-0 flex-col overflow-hidden rounded-dw-md border border-dw-bordure-defaut bg-dw-fond-surface"
         >
-          <ProjectionText
-            :articles="projection.articles"
-            :selected="selected"
-            :counts="counts"
-            @filter="alineaFilter = $event"
-          />
+          <div
+            class="flex items-center gap-dw-3v border-b border-dw-bordure-defaut px-dw-6v py-dw-3v"
+          >
+            <h2 class="font-bold text-dw-texte-titre">Texte projeté</h2>
+            <Select
+              :model-value="algorithm"
+              @update:model-value="changeAlgorithm"
+            >
+              <SelectTrigger
+                size="sm"
+                class="ml-auto rounded-dw-pilule"
+                aria-label="Algorithme de projection"
+                data-testid="algorithm"
+              >
+                <span class="text-dw-texte-mention">Algorithme :</span>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem
+                  v-for="name in algorithmNames"
+                  :key="name"
+                  :value="name"
+                >
+                  {{ name }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div
+            ref="textPanel"
+            class="min-h-0 flex-1 overflow-y-auto p-dw-6v"
+            data-testid="text-panel"
+          >
+            <ProjectionText
+              :articles="projection.articles"
+              :amendments="projection.amendments"
+              :selected="selected"
+              :counts="counts"
+              @filter="alineaFilter = $event"
+              @select="select"
+            />
+          </div>
         </div>
       </div>
     </template>

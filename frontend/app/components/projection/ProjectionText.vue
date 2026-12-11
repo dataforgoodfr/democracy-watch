@@ -1,4 +1,6 @@
 <script setup lang="ts">
+  import { ArrowRight } from '@lucide/vue'
+  import { Badge } from '@/components/ui/badge'
   import { Button } from '@/components/ui/button'
   import type {
     Change,
@@ -8,10 +10,11 @@
 
   const props = defineProps<{
     articles: ProjectionArticle[]
+    amendments: ProjectionAmendment[]
     selected: ProjectionAmendment | null
     counts: Map<string, number>
   }>()
-  defineEmits<{ filter: [alineaId: string] }>()
+  defineEmits<{ filter: [alineaId: string]; select: [uid: string] }>()
 
   const changed = computed(
     () =>
@@ -35,19 +38,43 @@
   const newArticles = computed(() =>
     (props.selected?.changes ?? []).filter(c => c.article === null)
   )
+
+  const byArticle = computed(() => {
+    const counts = new Map<string, number>()
+    for (const amendment of props.amendments) {
+      const number = targetedArticle(amendment.article)
+      if (number) counts.set(number, (counts.get(number) ?? 0) + 1)
+    }
+    return counts
+  })
+
+  function others(alineaId: string): ProjectionAmendment[] {
+    return props.amendments.filter(
+      a => a.uid !== props.selected?.uid && touchedAlineas(a).has(alineaId)
+    )
+  }
 </script>
 
 <template>
-  <div class="flex flex-col gap-dw-8v">
+  <div class="flex flex-col gap-dw-10v">
     <article
       v-for="article in articles"
       :id="articleAnchor(article.number)"
       :key="article.number"
-      class="flex flex-col gap-dw-3v"
+      class="flex flex-col gap-dw-4v"
     >
-      <h2 class="text-xl font-bold text-dw-texte-titre">
-        Article {{ article.number }}
-      </h2>
+      <div class="flex items-center gap-dw-3v">
+        <h2 class="text-xl font-bold text-dw-texte-titre">
+          Article {{ article.number }}
+        </h2>
+        <Badge
+          v-if="byArticle.get(article.number)"
+          variant="outline"
+          class="rounded-dw-sm text-[0.6875rem] font-bold tracking-wide uppercase"
+        >
+          {{ plural(byArticle.get(article.number) ?? 0, 'amendement') }}
+        </Badge>
+      </div>
       <p
         v-if="article.deleted || article.unchanged"
         class="text-sm text-dw-texte-mention"
@@ -59,72 +86,111 @@
         }}
       </p>
 
-      <p
-        v-for="(change, rank) in inserted.get(`debut:${article.number}`) ?? []"
-        :key="rank"
-        class="rounded-dw-sm bg-dw-fond-marque px-dw-3v py-dw-2v font-loi"
-      >
-        <ProjectionDiff :segments="change.segments" />
-      </p>
+      <template v-if="selected">
+        <ProjectionProposal
+          v-for="(change, rank) in inserted.get(`debut:${article.number}`) ??
+          []"
+          :key="rank"
+          :amendment="selected"
+          :change="change"
+        />
+      </template>
 
       <template v-for="(alinea, index) in article.alineas" :key="alinea.id">
-        <div :id="alinea.id" class="flex scroll-mt-dw-8v items-start gap-dw-3v">
+        <div
+          :id="alinea.id"
+          class="flex items-start gap-dw-3v"
+          :class="
+            changed.has(alinea.id)
+              ? '-mx-dw-3v border-l-4 border-dw-bordure-action bg-dw-fond-selection p-dw-3v'
+              : ''
+          "
+        >
           <span
-            class="mt-1 w-10 shrink-0 text-xs text-dw-texte-mention"
+            class="mt-0.5 w-12 shrink-0 rounded-dw-pilule px-dw-2v text-center text-xs font-bold"
+            :class="
+              changed.has(alinea.id)
+                ? 'bg-dw-fond-action text-dw-texte-inverse'
+                : 'bg-dw-fond-neutre text-dw-texte-mention'
+            "
             :aria-label="`alinéa ${index + 1}`"
             >al. {{ index + 1 }}</span
           >
-          <p
-            class="flex-1 font-loi leading-relaxed"
-            :class="
-              changed.has(alinea.id)
-                ? 'rounded-dw-sm bg-dw-fond-marque px-dw-3v py-dw-2v'
-                : ''
-            "
-            data-testid="alinea"
-          >
-            <ProjectionDiff
-              v-if="changed.has(alinea.id)"
-              :segments="changed.get(alinea.id)!.segments"
-            />
-            <template v-else>{{ alinea.text }}</template>
-          </p>
+          <div class="flex min-w-0 flex-1 flex-col gap-dw-3v">
+            <p class="font-loi leading-relaxed" data-testid="alinea">
+              {{ alinea.text }}
+            </p>
+            <template v-if="selected && changed.has(alinea.id)">
+              <ProjectionProposal
+                :amendment="selected"
+                :change="changed.get(alinea.id)!"
+              />
+              <div v-if="others(alinea.id).length" class="flex flex-col">
+                <p
+                  class="text-xs font-bold tracking-wide text-dw-texte-mention uppercase"
+                >
+                  Autres amendements sur l'alinéa {{ index + 1 }}
+                </p>
+                <ul class="flex flex-col">
+                  <li v-for="other in others(alinea.id)" :key="other.uid">
+                    <Button
+                      variant="link"
+                      size="xs"
+                      class="max-w-full px-0"
+                      data-testid="other-amendment"
+                      @click="$emit('select', other.uid)"
+                    >
+                      <span class="truncate">
+                        n°{{ other.number }}
+                        <template v-if="other.author">
+                          - {{ other.author }}</template
+                        >
+                      </span>
+                    </Button>
+                  </li>
+                </ul>
+              </div>
+            </template>
+          </div>
           <Button
             v-if="counts.get(alinea.id)"
             variant="outline"
             size="xs"
+            class="rounded-dw-pilule"
             :aria-label="`Filtrer les amendements de l'alinéa ${index + 1}`"
             @click="$emit('filter', alinea.id)"
           >
             {{ plural(counts.get(alinea.id) ?? 0, 'amdt') }}
+            <ArrowRight data-icon="inline-end" aria-hidden="true" />
           </Button>
         </div>
-        <p
-          v-for="(change, rank) in inserted.get(alinea.id) ?? []"
-          :key="rank"
-          class="ml-13 rounded-dw-sm bg-dw-fond-marque px-dw-3v py-dw-2v font-loi"
-          data-testid="inserted"
-        >
-          <ProjectionDiff :segments="change.segments" />
-        </p>
+        <template v-if="selected">
+          <div
+            v-for="(change, rank) in inserted.get(alinea.id) ?? []"
+            :key="rank"
+            class="ml-15"
+            data-testid="inserted"
+          >
+            <ProjectionProposal :amendment="selected" :change="change" />
+          </div>
+        </template>
       </template>
     </article>
 
     <section
-      v-if="newArticles.length"
+      v-if="selected && newArticles.length"
       :id="NEW_ARTICLES_ANCHOR"
-      class="flex flex-col gap-dw-3v"
+      class="flex flex-col gap-dw-4v"
     >
       <h2 class="text-xl font-bold text-dw-texte-titre">
-        Article additionnel proposé ({{ selected?.article }})
+        Article additionnel proposé
       </h2>
-      <p
+      <ProjectionProposal
         v-for="(change, rank) in newArticles"
         :key="rank"
-        class="rounded-dw-sm bg-dw-fond-marque px-dw-3v py-dw-2v font-loi"
-      >
-        <ProjectionDiff :segments="change.segments" />
-      </p>
+        :amendment="selected"
+        :change="change"
+      />
     </section>
   </div>
 </template>

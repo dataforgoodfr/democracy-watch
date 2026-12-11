@@ -2,11 +2,17 @@ import { describe, expect, it } from 'vitest'
 import type { Change, ProjectionAmendment } from '~/types/projection'
 import {
   NEW_ARTICLES_ANCHOR,
+  articleLabel,
   changeSummary,
   changeTarget,
   plural,
   countByAlinea,
-  statusLabel
+  matchesSearch,
+  statusLabel,
+  statusVariant,
+  targetedArticle,
+  textNumber,
+  textType
 } from '~/utils/projection'
 
 const change = (overrides: Partial<Change>): Change => ({
@@ -23,6 +29,7 @@ const amendment = (uid: string, changes: Change[]): ProjectionAmendment => ({
   uid,
   number: uid,
   article: 'ART. 12',
+  author: null,
   status: null,
   parent_uid: null,
   changes
@@ -64,6 +71,29 @@ describe('countByAlinea', () => {
 describe('libellés', () => {
   it('affiche En attente pour un amendement sans sort', () => {
     expect(statusLabel(null)).toBe('En attente')
+    expect(statusVariant(null)).toBe('outline')
+  })
+
+  it("explicite l'irrecevabilité financière de l'article 40", () => {
+    expect(statusLabel('Irrecevable 40')).toBe('Irrecevable, art. 40')
+    expect(statusVariant('Irrecevable 40')).toBe('warning')
+  })
+
+  it("abrège l'article visé pour la liste", () => {
+    expect(articleLabel('ART. PREMIER')).toBe('Art. 1er')
+    expect(articleLabel('ART. 5 BIS')).toBe('Art. 5 BIS')
+  })
+
+  it("lit l'article visé par un amendement", () => {
+    expect(targetedArticle('ART. 1ER')).toBe('PREMIER')
+    expect(targetedArticle('ART. 5 BIS')).toBe('5 BIS')
+    expect(targetedArticle(null)).toBeNull()
+  })
+
+  it("déduit le type et le numéro d'un texte de son uid", () => {
+    expect(textType('PIONANR5L17B1326')).toBe('Proposition de loi')
+    expect(textType('PRJLANR5L17BTC1191')).toBe('Texte de la commission')
+    expect(textNumber('PRJLANR5L17BTC1191')).toBe('1191')
   })
 
   it('accorde au pluriel au-delà de un', () => {
@@ -73,6 +103,20 @@ describe('libellés', () => {
 
   it('résume les modifications projetées', () => {
     expect(changeSummary(amendment('A', []))).toBe('Non projeté')
-    expect(changeSummary(amendment('A', [change({})]))).toBe('1 alinéa modifié')
+    expect(
+      changeSummary(
+        amendment('A', [
+          change({ alinea_id: 'T:12:4' }),
+          change({ inserted_after: 'T:12:4' })
+        ])
+      )
+    ).toBe("al. 4, après l'al. 4")
+  })
+
+  it("cherche dans le numéro, l'auteur et l'article", () => {
+    const found = { ...amendment('CE12', []), author: 'Mme Durand' }
+    expect(matchesSearch(found, ' durand ')).toBe(true)
+    expect(matchesSearch(found, 'ce12')).toBe(true)
+    expect(matchesSearch(found, 'martin')).toBe(false)
   })
 })
