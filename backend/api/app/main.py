@@ -2,7 +2,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 import httpx
-from anyio import CancelScope
+from anyio import CancelScope, to_thread
 from fastapi import APIRouter, Depends, FastAPI
 
 from .core.config import Settings
@@ -10,6 +10,7 @@ from .core.errors import ERROR_RESPONSES, install_error_handlers
 from .core.health import router as health_router
 from .core.removed_parameters import reject_removed_parameters
 from .core.security import require_access
+from .providers import open_database
 
 
 def create_app(config: Settings | None = None) -> FastAPI:
@@ -27,12 +28,18 @@ def create_app(config: Settings | None = None) -> FastAPI:
                     headers={"Authorization": f"Bearer {key.get_secret_value()}"} if key else {},
                     timeout=config.MEILISEARCH_TIMEOUT,
                 )
+            if config.DATA_PATH or config.DUCKLAKE_DATA_PATH:
+                # L'ouverture lit le catalogue, éventuellement sur S3 : hors de la boucle.
+                app.state.database = await to_thread.run_sync(open_database, config)
             yield
         finally:
+            database, app.state.database = app.state.database, None
             meili, app.state.meili = app.state.meili, None
             with CancelScope(shield=True):
                 if meili is not None:
                     await meili.aclose()
+                if database is not None:
+                    database.close()
 
     app = FastAPI(title=config.PROJECT_NAME, version=config.VERSION, lifespan=lifespan)
     app.state.settings = config
