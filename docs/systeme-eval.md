@@ -76,6 +76,8 @@ uv run python -m projection.eval.run mon_algo identity
   changes ») : sur les articles inchangés, recopier l'entrée suffit.
 - `--json fichier` écrit tous les scores ; `--split test` n'est utile qu'en CI : `test` ne se
   télécharge pas en local.
+- L'algorithme `leximpact` a besoin d'outils en plus (Node, un clone de leximpact-legi-ui) ;
+  sans eux, il est sauté. Voir son [README](../projection/algorithms/leximpact/README.md).
 
 ## En CI
 

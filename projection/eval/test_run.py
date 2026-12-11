@@ -55,6 +55,11 @@ class Other(Algorithm):
         return entree
 
 
+@pytest.fixture(autouse=True)
+def no_leximpact(monkeypatch):
+    """leximpact non configuré, comme en CI : il est sauté."""
+    monkeypatch.delenv("LEXIMPACT_LEGI_UI_DIR", raising=False)
+
 
 class Unavailable(Other):
     name = "unavailable"
@@ -73,7 +78,9 @@ def test_select_skips_unavailable(monkeypatch, capsys):
 
 
 def test_select(monkeypatch):
-    assert [p.name for p in run.select([])] == [a.name for a in all_algorithms()]
+    # Tous les algorithmes, sauf leximpact : il n'est pas configuré (fixture no_leximpact).
+    expected = [a.name for a in all_algorithms() if a.name != "leximpact"]
+    assert [p.name for p in run.select([])] == expected
     assert [p.name for p in run.select(["identity", "identity"])] == ["identity"]
     with pytest.raises(SystemExit, match="Unknown algorithms"):
         run.select(["deleting"])

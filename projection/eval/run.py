@@ -58,7 +58,8 @@ def select(names: list[str]) -> list[Algorithm]:
         )
     ready = []
     for algorithm in chosen:
-        if (reason := algorithm.unavailable()) is None:
+        reason = algorithm.unavailable()
+        if reason is None:
             ready.append(algorithm)
         elif names:
             raise SystemExit(f"Algorithm {algorithm.name} cannot run: {reason}.")
