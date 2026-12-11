@@ -1,8 +1,10 @@
 ROOT_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 UV = uv --directory "$(ROOT_DIR)"
+# uv lit le .env (variables $PGUSER… résolues) et échoue s'il est absent.
+UV_ENV = $(UV) run --env-file "$(ROOT_DIR)/.env"
 
 .DEFAULT_GOAL := help
-.PHONY: help install setup lake-env model-types test lint check
+.PHONY: help install setup check-connections lake-env model-types test lint check
 
 # Aide générée depuis les commentaires « ## » des cibles et les titres « ##@ ».
 help: ## Afficher cette aide
@@ -17,6 +19,9 @@ install: ## Installer Python, le venv et les dépendances (uv sync)
 
 setup: ## Installer prek et les hooks git
 	sh scripts/hooks/setup.sh
+
+check-connections: ## Vérifier l'accès aux données (DATA_PATH) et à Meilisearch (lecture seule)
+	$(UV_ENV) python -m backend.api.scripts.check_connections
 
 lake-env: ## Écrire .env.lecture (accès au lac en lecture) depuis les Secrets Kubernetes
 	$(UV) run python scripts/lake_env.py
