@@ -1,9 +1,10 @@
 """Tests de la configuration de l'API."""
 
 import pytest
-from api.app.search_client import MeilisearchSearchClient
-from api.app.settings import SearchSettings
 from pydantic import ValidationError
+
+from backend.api.app.search_client import MeilisearchSearchClient
+from backend.api.app.settings import SearchSettings
 
 
 def test_settings_valeurs_par_defaut(monkeypatch):
@@ -40,7 +41,7 @@ def test_client_construit_depuis_les_settings(monkeypatch):
         def index(self, name):
             recu["index"] = name
 
-    monkeypatch.setattr("api.app.search_client.Client", FakeMeili)
+    monkeypatch.setattr("backend.api.app.search_client.Client", FakeMeili)
     settings = SearchSettings(
         url="http://meili:7700",
         api_key="cle",  # pragma: allowlist secret
