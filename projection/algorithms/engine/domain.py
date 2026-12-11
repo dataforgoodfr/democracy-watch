@@ -7,7 +7,7 @@ garde donc sa place (`slot`) par rapport à eux, et une ligne retirée reste dan
 import re
 from bisect import bisect_left, bisect_right
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
 from enum import StrEnum
 from typing import Protocol
@@ -17,9 +17,9 @@ BEFORE, SELF, AFTER = 0, 1, 2
 
 @dataclass(frozen=True)
 class Line:
-    key: int  # identifiant dans l'article, jamais réutilisé
+    key: int
     slot: tuple[int, int]  # (alinéa d'origine, BEFORE, SELF ou AFTER)
-    text: str | None  # None : retirée
+    text: str | None
 
 
 type Article = tuple[Line, ...]
@@ -37,6 +37,26 @@ def insert(article: Article, slot: tuple[int, int], texts, first: bool = False) 
     added = tuple(Line(len(article) + rank, slot, text) for rank, text in enumerate(texts))
 
     return article[:index] + added + article[index:]
+
+
+def originals(article: Article) -> list[Line]:
+    """Les alinéas du texte initial, ceux que citent les amendements."""
+    return [line for line in article if line.slot[1] == SELF]
+
+
+def positions(alineas: tuple[int, ...], size: int) -> list[int]:
+    """Les numéros d'alinéa, comptés depuis la fin s'ils sont négatifs ; lève Refusal."""
+    numbers = [n if n > 0 else size + n + 1 for n in alineas]
+    if not all(1 <= n <= size for n in numbers):
+        raise Refusal(Reason.OUT_OF_RANGE)
+    return numbers
+
+
+def rewrite(article: Article, texts: dict[int, str | None]) -> Article:
+    """L'article où les lignes de `texts` (par clé) ont un nouveau texte ; None les retire."""
+    return tuple(
+        replace(line, text=texts[line.key]) if line.key in texts else line for line in article
+    )
 
 
 class Reason(StrEnum):
@@ -72,11 +92,24 @@ class Action(Protocol):
 @dataclass(frozen=True)
 class Amendment:
     uid: str
-    label: str  # « ART. 2 », « APRÈS ART. 5 », en majuscules
-    lines: tuple[str, ...]  # le dispositif, un paragraphe par ligne
+    label: str
+    lines: tuple[str, ...]
     adopted: bool = False
     parent_uid: str | None = None
     decided_at: str | None = None
+    discussion_rank: str | None = None
+    series: str | None = None
+
+    @property
+    def chronology(self) -> tuple[str, str, str]:
+        """L'ordre du vote : date, rang, puis identifiant. Total, il ne dépend jamais de l'ordre
+        dans lequel les amendements arrivent."""
+        return self.decided_at or "~", self.discussion_rank or "~", self.uid
+
+    @property
+    def vote(self) -> tuple:
+        """Ce qui fait un seul vote de plusieurs amendements : leur série, sinon leur texte."""
+        return (self.series,) if self.series else (self.label, self.lines)
 
 
 def tokens(text: str | None) -> list[str]:
@@ -88,7 +121,7 @@ def tokens(text: str | None) -> list[str]:
 class Row:
     """Une ligne d'un diff d'article."""
 
-    alinea: int | None  # numéro dans le texte initial ; None : ligne ajoutée
+    alinea: int | None
     before: str | None
     after: str | None
 
@@ -115,11 +148,12 @@ class Patch:
     """L'effet d'un amendement sur un article : un diff, ou un refus."""
 
     uid: str
-    article: str | None  # None : article nouveau
+    article: str | None
     rows: tuple[Row, ...] = ()
     reason: Reason | None = None
-    instruction: str = ""  # l'instruction refusée
-    subamended: bool = False  # des sous-amendements adoptés ne sont pas appliqués
+    instruction: str = ""
+    subamended: bool = False
+    subamendments: tuple[str, ...] = ()
 
 
 def diff(old: Article, new: Article) -> tuple[Row, ...]:
