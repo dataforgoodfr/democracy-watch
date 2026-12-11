@@ -10,6 +10,9 @@ from .core.errors import ERROR_RESPONSES, install_error_handlers
 from .core.health import router as health_router
 from .core.removed_parameters import reject_removed_parameters
 from .core.security import require_access
+from .groupes_politiques.router import router as groupes_router
+from .organes.router import router as organes_router
+from .personnes.router import router as personnes_router
 from .providers import open_database
 
 
@@ -50,6 +53,13 @@ def create_app(config: Settings | None = None) -> FastAPI:
         dependencies=[Depends(require_access), Depends(reject_removed_parameters)],
         responses=ERROR_RESPONSES,
     )
+    for router in (
+        # Acteurs.
+        organes_router,
+        groupes_router,
+        personnes_router,
+    ):
+        api.include_router(router)
     app.include_router(api)
     return app
 
