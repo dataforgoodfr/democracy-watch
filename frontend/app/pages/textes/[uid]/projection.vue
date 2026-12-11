@@ -67,20 +67,9 @@
 
   const textPanel = useTemplateRef<HTMLElement>('textPanel')
 
-  async function select(uid: string) {
+  function select(uid: string) {
     selectedUid.value = uid
-    const change = selected.value?.changes[0]
-    const panel = textPanel.value
-    if (!change || !panel) return
-    await nextTick()
-    const target = panel.querySelector(`[id="${changeTarget(change)}"]`)
-    if (!target) return
-    const offset =
-      target.getBoundingClientRect().top - panel.getBoundingClientRect().top
-    panel.scrollTo({
-      top: panel.scrollTop + offset - panel.clientHeight / 10,
-      behavior: 'smooth'
-    })
+    textPanel.value?.scrollTo({ top: 0 })
   }
 </script>
 
@@ -174,7 +163,13 @@
           <div
             class="flex items-center gap-dw-3v border-b border-dw-bordure-defaut px-dw-6v py-dw-3v"
           >
-            <h2 class="font-bold text-dw-texte-titre">Texte projeté</h2>
+            <h2 class="font-bold text-dw-texte-titre">
+              {{
+                selected
+                  ? `Projection de l'amendement n°${selected.number}`
+                  : 'Projection'
+              }}
+            </h2>
             <Select
               :model-value="algorithm"
               @update:model-value="changeAlgorithm"
@@ -204,7 +199,19 @@
             class="min-h-0 flex-1 overflow-y-auto p-dw-6v"
             data-testid="text-panel"
           >
+            <p v-if="!selected" class="text-dw-texte-mention">
+              Sélectionnez un amendement pour voir sa projection.
+            </p>
+            <p
+              v-else-if="!selected.changes.length"
+              class="text-dw-texte-mention"
+              data-testid="not-projected"
+            >
+              L'algorithme {{ projection.algorithm }} n'a pas su projeter
+              l'amendement n°{{ selected.number }}.
+            </p>
             <ProjectionText
+              v-else
               :articles="projection.articles"
               :amendments="projection.amendments"
               :selected="selected"

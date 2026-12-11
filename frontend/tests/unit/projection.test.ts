@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { Change, ProjectionAmendment } from '~/types/projection'
 import {
-  NEW_ARTICLES_ANCHOR,
   articleLabel,
   changeSummary,
-  changeTarget,
+  excerpt,
   plural,
   countByAlinea,
   matchesSearch,
@@ -35,21 +34,25 @@ const amendment = (uid: string, changes: Change[]): ProjectionAmendment => ({
   changes
 })
 
-describe('changeTarget', () => {
-  it("vise l'alinéa modifié", () => {
-    expect(changeTarget(change({ alinea_id: 'T:12:4' }))).toBe('T:12:4')
+describe('excerpt', () => {
+  const alineas = [1, 2, 3, 4, 5, 6, 7].map(rank => ({
+    id: `T:12:${rank}`,
+    text: `alinéa ${rank}`
+  }))
+
+  it('garde les alinéas modifiés avec un alinéa de contexte et résume le reste', () => {
+    const lines = excerpt(alineas, new Set(['T:12:4']))
+
+    expect(
+      lines.map(line => (line.kind === 'gap' ? line.count : `al. ${line.rank}`))
+    ).toEqual([2, 'al. 3', 'al. 4', 'al. 5', 2])
   })
 
-  it("vise l'alinéa après lequel un alinéa est ajouté", () => {
-    expect(changeTarget(change({ inserted_after: 'T:12:2' }))).toBe('T:12:2')
-  })
+  it('fusionne les contextes de deux alinéas proches', () => {
+    const lines = excerpt(alineas, new Set(['T:12:1', 'T:12:3']))
 
-  it("vise le titre de l'article pour un ajout en tête", () => {
-    expect(changeTarget(change({ article: '5 BIS' }))).toBe('article-5-BIS')
-  })
-
-  it('vise les articles additionnels pour un article créé', () => {
-    expect(changeTarget(change({ article: null }))).toBe(NEW_ARTICLES_ANCHOR)
+    expect(lines.filter(line => line.kind === 'alinea')).toHaveLength(4)
+    expect(lines.at(-1)).toEqual({ kind: 'gap', count: 3, after: 4 })
   })
 })
 

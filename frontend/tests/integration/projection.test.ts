@@ -21,6 +21,12 @@ const PROJECTION: Projection = {
         },
         { id: 'PIONANR5L17B0001:PREMIER:2', text: 'La demande est écrite.' }
       ]
+    },
+    {
+      number: '2',
+      deleted: false,
+      unchanged: false,
+      alineas: [{ id: 'PIONANR5L17B0001:2:1', text: 'Le décret est pris.' }]
     }
   ],
   amendments: [
@@ -140,11 +146,12 @@ it("demande la projection du texte de l'URL avec l'algorithme engine", async () 
   })
 })
 
-it('affiche le texte alinéa par alinéa et les amendements', async () => {
+it('liste les amendements et invite à en choisir un', async () => {
   const wrapper = await mountPage()
 
   expect(wrapper.text()).toContain('Proposition de loi test')
-  expect(wrapper.findAll('[data-testid=alinea]')).toHaveLength(2)
+  expect(wrapper.text()).toContain('Sélectionnez un amendement')
+  expect(wrapper.findAll('[data-testid=alinea]')).toHaveLength(0)
   expect(wrapper.get('[data-testid=count]').text()).toBe('4 amendements')
   expect(item(wrapper, 'CE2').text()).toContain('En attente')
   expect(item(wrapper, 'CE3').text()).toContain('Non projeté')
@@ -152,14 +159,26 @@ it('affiche le texte alinéa par alinéa et les amendements', async () => {
   expect(item(wrapper, 'CE1').text()).toContain('Mme Durand')
 })
 
-it("montre la modification d'un amendement sélectionné et y fait défiler", async () => {
+it("ne montre que l'article modifié par l'amendement sélectionné", async () => {
   const wrapper = await mountPage()
 
   await item(wrapper, 'CE1').trigger('click')
 
   expect(wrapper.get('del').text()).toBe('deux')
   expect(wrapper.get('ins').text()).toBe('trois')
-  expect(HTMLElement.prototype.scrollTo).toHaveBeenCalled()
+  expect(wrapper.text()).toContain('Article PREMIER')
+  expect(wrapper.text()).not.toContain('Le décret est pris.')
+  expect(wrapper.findAll('[data-testid=alinea]')).toHaveLength(2)
+})
+
+it("signale un amendement que l'algorithme n'a pas projeté", async () => {
+  const wrapper = await mountPage()
+
+  await item(wrapper, 'CE3').trigger('click')
+
+  expect(wrapper.get('[data-testid=not-projected]').text()).toContain(
+    "n'a pas su projeter l'amendement n°CE3"
+  )
 })
 
 it("place un alinéa ajouté après l'alinéa qu'il suit", async () => {
@@ -174,6 +193,7 @@ it("place un alinéa ajouté après l'alinéa qu'il suit", async () => {
 
 it("filtre les amendements sur l'alinéa choisi", async () => {
   const wrapper = await mountPage()
+  await item(wrapper, 'CE1').trigger('click')
 
   await wrapper
     .get('[aria-label="Filtrer les amendements de l\'alinéa 1"]')
