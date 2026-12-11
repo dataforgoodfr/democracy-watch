@@ -49,7 +49,7 @@ pg-scan = [
 
 [tool.pytest.ini_options]
 pythonpath = [".", "projection"]
-testpaths = ["tests", "projection", "pipeline/tests"]
+testpaths = ["tests", "projection", "pipeline/tests", "backend/tests"]
 
 [tool.ruff]
 line-length = 100
@@ -59,7 +59,7 @@ target-version = "py314"
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["democracy_watch"]
+known-first-party = ["backend"]
 
 [tool.ty.src]
-include = ["democracy_watch", "tests"]
+include = ["backend", "pipeline", "tests"]

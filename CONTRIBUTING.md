@@ -17,6 +17,9 @@ d'ensemble des epics et de leurs issues.
 3. Ouvrir une PR en remplissant le template, avec `Closes #…` vers l'issue.
 4. La CI doit être verte et un lead tech doit approuver.
 
+Les hooks git (`make setup`) contrôlent le commit et le push, et reformatent après le commit :
+voir [LOCAL_DEV.md](LOCAL_DEV.md#hooks-et-formatage).
+
 `main` est protégée : pas de push direct, tout passe par une PR.
 
 ## Merge

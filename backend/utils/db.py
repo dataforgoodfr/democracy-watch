@@ -2,7 +2,7 @@
 
 Paramètres : variables libpq (PGHOST, PGPORT, PGDATABASE, PGUSER, PGPASSWORD,
 PGSSLMODE) ou DATABASE_URL, par exemple chargées depuis le .env :
-  uv run --env-file .env python -m democracy_watch.amendements …
+  uv run --env-file .env python mon_script.py
 
 Lecture seule par défaut : il faut demander explicitement une connexion en
 écriture.
