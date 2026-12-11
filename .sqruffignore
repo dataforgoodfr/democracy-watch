@@ -1,0 +1,19 @@
+.github
+.pytest_cache
+.ruff_cache
+.venv
+.vscode
+backend
+dbt_packages
+docs
+explo
+frontend
+logs
+# Ancien SQL hérité : `sqruff fix` le réécrit et casse ses tests.
+pipeline/sql/adapters
+pipeline/sql/checks
+pipeline/sql/model
+projection
+scripts
+target
+tests
