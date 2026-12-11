@@ -50,8 +50,8 @@ health: ## Vérifier que l'API répond (API_URL, 8000 par défaut)
 	@printf '\n'
 
 ##@ Qualité
-model-types: ## Régénérer les types de l'API (backend/api/app/model_types.py) depuis le modèle SQL
-	$(UV) run python -m backend.api.scripts.generate_model_types
+model-types: ## Régénérer les types de l'API depuis le modèle SQL (demande pipeline/ et scripts/)
+	$(UV) run python -m scripts.generate_model_types
 
 test: ## Lancer pytest (sans base ni Meilisearch)
 	$(UV) run pytest

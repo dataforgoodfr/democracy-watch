@@ -9,8 +9,6 @@ WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
 COPY backend/api/app/ backend/api/app/
 COPY backend/utils/ backend/utils/
-# Types et macros du modèle, rejoués au démarrage.
-COPY pipeline/sql/20_model/legal/ pipeline/sql/20_model/legal/
 ENV PATH="/app/.venv/bin:$PATH"
 # Extensions (S3, DuckLake) installées à la construction : pas de téléchargement au démarrage.
 RUN python -c "import duckdb; c = duckdb.connect(); [c.install_extension(e) for e in ('httpfs', 'ducklake', 'postgres')]"

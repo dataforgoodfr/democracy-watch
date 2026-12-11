@@ -1,12 +1,13 @@
 """Les deux providers sur un DuckLake local, et les formes de réponse des listes."""
 
-import importlib
 from pathlib import Path
 
+import duckdb
 import pytest
 
 from backend.api.app.core.config import Settings
-from backend.api.app.providers import open_database
+from backend.api.app.core.database import quote
+from backend.api.app.providers import TABLES, open_database
 from backend.api.tests.conftest import SEED
 
 API = "/api/v0"
@@ -25,32 +26,32 @@ STUB = (
 )
 
 
-def pipeline_run():
-    """Module pipeline/run.py, qui importe ses voisins par leur nom court."""
-    with pytest.MonkeyPatch.context() as patch:
-        patch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "pipeline"))
-        return importlib.import_module("run")
-
-
-def publish(tmp_path, compiled_model, sources: dict[str, str], stale: str = "") -> str:
-    """Publie des sources synthétiques dans un DuckLake local, comme la pipeline."""
-    run = pipeline_run()
+def publish(tmp_path, model: Path, sources: dict[str, str], stale: str = "") -> str:
+    """Petit DuckLake local à la forme du lac : `lake.dw_<source>`, ENUM en VARCHAR."""
     catalog = f"ducklake:{tmp_path / 'catalog'}"
-    with run.connect() as connection:
+    with duckdb.connect() as connection:
         connection.execute(
-            f"ATTACH {run.quote(catalog)} AS lake (DATA_PATH {run.quote(str(tmp_path / 'data'))})"
+            f"ATTACH {quote(catalog)} AS lake (DATA_PATH {quote(str(tmp_path / 'data'))})"
         )
         for source, script in sources.items():
-            staging = tmp_path / f"{source}.duckdb"
-            connection.execute(f"ATTACH {run.quote(str(staging))} AS staging")
-            connection.execute(f"CREATE SCHEMA staging.{source}; USE staging.{source}")
-            connection.execute(compiled_model.read_text())
-            model = run.model_tables(connection, source)
+            connection.execute(f"ATTACH ':memory:' AS {source}; USE {source}")
+            connection.execute(model.read_text())
             connection.execute(script)
-            connection.execute("CREATE TABLE checks (check_name VARCHAR, anomaly_count BIGINT)")
-            run.set_variable(connection, "dw_run_id", "test")
-            run.publish_tables(connection, source, model, list(model), True)
-            connection.execute("USE memory; DETACH staging")
+            connection.execute(f"CREATE SCHEMA lake.dw_{source}")
+            for table in TABLES:
+                columns = connection.execute(
+                    "SELECT column_name, data_type FROM duckdb_columns() "
+                    "WHERE database_name = ? AND table_name = ? ORDER BY column_index",
+                    [source, table],
+                ).fetchall()
+                select = ", ".join(
+                    f'"{name}"::VARCHAR AS "{name}"' if kind.startswith("ENUM(") else f'"{name}"'
+                    for name, kind in columns
+                )
+                connection.execute(
+                    f"CREATE TABLE lake.dw_{source}.{table} AS SELECT {select} FROM {table}"
+                )
+            connection.execute(f"USE memory; DETACH {source}")
         if stale:
             connection.execute(f"ALTER TABLE lake.dw_{stale}.dossiers RENAME titre TO ancien_titre")
     return catalog
@@ -173,7 +174,7 @@ async def test_missing_or_stale_tricoteuses(tmp_path, compiled_model, canutes, c
 
 def test_partial_tricoteuses_is_logged(tmp_path, compiled_model, caplog):
     catalog = publish(tmp_path, compiled_model, {"clair": SEED.read_text(), "canutes": STUB})
-    with pipeline_run().connect() as connection:
+    with duckdb.connect() as connection:
         connection.execute(
             f"ATTACH '{catalog}' AS lake (DATA_PATH '{tmp_path / 'data'}');"
             "DROP TABLE lake.dw_canutes.periodes_legislatives"

@@ -115,7 +115,7 @@ Ciblé : `uv run pytest backend/api/tests/test_legislatif.py -k pagination`.
 Règles des tests :
 
 - Ils ne touchent jamais la vraie base, Meilisearch ni le `.env` réel.
-- Données : base DuckDB en mémoire au vrai modèle V3, remplie par `backend/api/tests/seed.sql`
+- Données : base DuckDB au schéma généré `app/model_schema.sql`, remplie par `backend/api/tests/seed.sql`
   (fixture `database` de `backend/api/tests/conftest.py`).
 - Meilisearch et services HTTP : `httpx.MockTransport`.
 - Tests de l'API dans `backend/api/tests/`, outillage commun et scripts dans `tests/`.

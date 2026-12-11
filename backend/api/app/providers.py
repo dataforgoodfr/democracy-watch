@@ -20,8 +20,8 @@ from .organes.adapter import VIEW as ORGANES
 from .personnes.adapter import VIEW as PERSONNES
 from .textes.adapter import VIEW as TEXTES
 
-# Modèle de la pipeline, copié tel quel dans l'image Docker.
-MODEL_BLOCKS = Path(__file__).resolve().parents[3] / "pipeline/sql/20_model/legal"
+# Schéma du modèle, généré par `make model-types`.
+MODEL_SCHEMA = Path(__file__).with_name("model_schema.sql")
 # Provider de l'API -> schéma du lac.
 PROVIDERS = {"clair": "dw_clair", "tricoteuses": "dw_canutes"}
 # Tables du modèle lues par les routes.
@@ -144,8 +144,7 @@ def open_database(config: Settings) -> duckdb.DuckDBPyConnection:
         else:
             attach_lake(connection, config)
             sources = PROVIDERS
-        for block in sorted(MODEL_BLOCKS.glob("[0-9][0-9]_*.sql")):
-            connection.execute(block.read_text())
+        connection.execute(MODEL_SCHEMA.read_text())
         for provider, source in sources.items():
             create_views(connection, provider, source)
         # Plus aucun réglage modifiable par une requête après l'ouverture.
