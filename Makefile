@@ -2,7 +2,7 @@ ROOT_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 UV = uv --directory "$(ROOT_DIR)"
 
 .DEFAULT_GOAL := help
-.PHONY: help install setup test lint check
+.PHONY: help install setup lake-env test lint check
 
 # Aide générée depuis les commentaires « ## » des cibles et les titres « ##@ ».
 help: ## Afficher cette aide
@@ -18,13 +18,16 @@ install: ## Installer Python, le venv et les dépendances (uv sync)
 setup: ## Installer prek et les hooks git
 	sh scripts/hooks/setup.sh
 
+lake-env: ## Écrire .env.lecture (accès au lac en lecture) depuis les Secrets Kubernetes
+	$(UV) run python scripts/lake_env.py
+
 ##@ Qualité
 test: ## Lancer pytest (sans base ni Meilisearch)
 	$(UV) run pytest
 
-lint: ## Contrôles sur tout le dépôt (fichiers, secrets, ty, ruff, sqruff, front)
+lint: ## Contrôles sur tout le dépôt (fichiers, secrets, ty, ruff, sqruff puis sqlfluff, front)
 	$(UV) run prek run --all-files
-	$(UV) run prek run ruff-check ruff-format sqruff frontend-lint frontend-format \
+	$(UV) run prek run ruff-check ruff-format sqruff sqlfluff frontend-lint frontend-format \
 	  --hook-stage pre-push --all-files
 
 check: lint test ## Tout vérifier avant une PR : lint puis tests

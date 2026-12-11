@@ -98,7 +98,7 @@ Les hooks de `.pre-commit-config.yaml` tournent via `prek` :
 
 - **Commit** : hygiène des fichiers, detect-secrets, ty.
 - **Après le commit** : reformatage des fichiers du commit, laissé non commité.
-- **Push** : ruff, sqruff (SQL), ty, pytest, et tous les contrôles du frontend, sans correction.
+- **Push** : ruff, sqruff puis sqlfluff (SQL), ty, pytest, et tous les contrôles du frontend, sans correction.
 
 ```bash
 uv run prek run --all-files                         # étape commit

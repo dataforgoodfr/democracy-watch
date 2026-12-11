@@ -38,7 +38,7 @@ Règles des tests :
 | --- | --- | --- |
 | pre-commit | fichiers (`pre-commit-hooks`), `detect-secrets`, `ty` | commit refusé |
 | post-commit | `ruff check --fix`, `ruff format`, `sqruff fix` (`pipeline/sql/[0-9]*`), `prettier` (`frontend/`) sur les fichiers du commit | rien n'est bloqué |
-| pre-push | `ruff`, `sqruff lint` (SQL), `ty`, `pytest`, prettier, oxlint, types, build et tests du front | push refusé |
+| pre-push | `ruff`, `sqruff lint` puis `sqlfluff lint` (SQL), `ty`, `pytest`, prettier, oxlint, types, build et tests du front | push refusé |
 
 Après un commit, les corrections restent **non commitées** : prek affiche alors `Failed`
 (des fichiers ont changé) suivi de la commande `git commit` à lancer. Relire `git diff` avant.
@@ -56,7 +56,7 @@ Réglages versionnés. Lancer `make install` d'abord (et `npm ci` dans `frontend
 
 | Éditeur | À installer | Réglages |
 | --- | --- | --- |
-| VS Code, Cursor | extensions recommandées à l'ouverture (Ruff, sqruff, Prettier) | `.vscode/` |
+| VS Code, Cursor | extensions recommandées à l'ouverture (Ruff, sqruff, SQLFluff, Prettier) | `.vscode/` |
 | Zed | extensions SQL, Sqruff et Vue | `.zed/settings.json` |
 | JetBrains | plugins File Watchers et Prettier | `.idea/` |
 

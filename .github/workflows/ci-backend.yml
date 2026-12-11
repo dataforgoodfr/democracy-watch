@@ -1,4 +1,4 @@
-# CI backend & pipeline : lint (ruff, sqruff), types (ty), tests (pytest) et dry-run SQL DuckDB.
+# CI backend & pipeline : lint (ruff, sqruff puis sqlfluff), types (ty), tests (pytest) et dry-run SQL DuckDB.
 # Se déclenche uniquement sur les PR touchant backend/, pipeline/ ou projection/.
 name: "CI : backend"
 
@@ -9,6 +9,7 @@ on:
       - "pipeline/**"
       - "projection/**"
       - ".sqruff"
+      - ".sqlfluff"
       - ".github/workflows/ci-backend.yml"
   push:
     branches: [main]
@@ -17,6 +18,7 @@ on:
       - "pipeline/**"
       - "projection/**"
       - ".sqruff"
+      - ".sqlfluff"
       - ".github/workflows/ci-backend.yml"
 
 permissions:
@@ -62,8 +64,8 @@ jobs:
       - name: Installer les dépendances
         run: uv sync --locked --dev
 
-      - name: Lint SQL (sqruff)
-        run: uv run prek run sqruff --hook-stage pre-push --all-files --show-diff-on-failure
+      - name: Lint SQL (sqruff puis sqlfluff)
+        run: uv run prek run sqruff sqlfluff --hook-stage pre-push --all-files --show-diff-on-failure
 
       - name: Dry-run SQL (DuckDB)
         run: uv run pytest pipeline/tests -q
