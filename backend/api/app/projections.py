@@ -46,7 +46,7 @@ class Article(BaseModel):
     alineas: list[Alinea]
 
 
-class Change(BaseModel):
+class AlineaChange(BaseModel):
     """Un alinéa modifié, retiré ou ajouté par l'amendement."""
 
     article: str | None  # None : article créé
@@ -64,7 +64,7 @@ class Amendment(BaseModel):
     author: str | None  # « Bruno Garnier et 6 cosignataires », tel que le donne la source
     status: str | None
     parent_uid: str | None
-    changes: list[Change]
+    changes: list[AlineaChange]
     reason: str | None  # sans modification : pourquoi, si l'algorithme le sait
     instruction: str | None  # la partie du dispositif qui n'a pas été appliquée
 
@@ -75,6 +75,11 @@ class Projection(BaseModel):
     algorithm: str
     articles: list[Article]
     amendments: list[Amendment]
+
+
+class Algorithms(BaseModel):
+    default: str
+    names: list[str]
 
 
 @lru_cache(maxsize=64)
@@ -115,11 +120,11 @@ def segments(before: str | None, after: str | None) -> list[tuple[str, str]]:
     return result
 
 
-def to_change(text_uid: str, change: base.Change) -> Change:
+def to_change(text_uid: str, change: base.Change) -> AlineaChange:
     def ident(rank: int | None) -> str | None:
         return alinea_id(text_uid, change.article, rank) if change.article and rank else None
 
-    return Change(
+    return AlineaChange(
         article=change.article,
         alinea_id=ident(change.alinea),
         inserted_after=ident(change.after_alinea),
@@ -162,11 +167,6 @@ def preview_amendment(
         reason=preview.reason,
         instruction=preview.instruction,
     )
-
-
-class Algorithms(BaseModel):
-    default: str
-    names: list[str]
 
 
 @router.get("/algorithms", response_model=Algorithms, summary="Lister les algorithmes")
