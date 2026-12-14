@@ -3,6 +3,7 @@
     ArrowDownToLine,
     Ban,
     Check,
+    CircleQuestionMark,
     Clock,
     Undo2,
     UserX,
@@ -20,7 +21,8 @@
     inadmissible: Ban,
     withdrawn: Undo2,
     fallen: ArrowDownToLine,
-    unsupported: UserX
+    unsupported: UserX,
+    other: CircleQuestionMark
   }
 
   const icon = computed(() => ICONS[statusKind(props.status)])
@@ -28,6 +30,7 @@
 
 <template>
   <Badge
+    as="span"
     :variant="statusVariant(status)"
     class="rounded-dw-sm text-[0.6875rem] font-bold tracking-wide uppercase"
   >

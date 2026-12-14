@@ -17,14 +17,16 @@
 
   const route = useRoute()
   const textUid = computed(() => String(route.params.uid))
-  const algorithm = computed(() =>
-    typeof route.query.algorithme === 'string'
-      ? route.query.algorithme
+  const { data: algorithms } = useAlgorithms()
+  const algorithm = computed(() => {
+    const asked = route.query.algorithme
+    const names = algorithms.value?.names
+    return typeof asked === 'string' && (!names || names.includes(asked))
+      ? asked
       : 'engine'
-  )
+  })
 
   const { data: projection, status, error } = useProjection(textUid, algorithm)
-  const { data: algorithms } = useAlgorithms()
   const algorithmNames = computed(
     () => algorithms.value?.names ?? [algorithm.value]
   )

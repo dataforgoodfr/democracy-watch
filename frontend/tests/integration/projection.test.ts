@@ -133,9 +133,9 @@ beforeEach(() => {
   HTMLElement.prototype.scrollTo = vi.fn<() => void>()
 })
 
-async function mountPage() {
+async function mountPage(query = '') {
   const wrapper = await mountSuspended(ProjectionPage, {
-    route: '/textes/PIONANR5L17B0001/projection'
+    route: `/textes/PIONANR5L17B0001/projection${query}`
   })
   await flushPromises()
   return wrapper
@@ -150,6 +150,14 @@ it("demande la projection du texte de l'URL avec l'algorithme engine", async () 
   await mountPage()
 
   expect(api).toHaveBeenCalledWith('/projections', {
+    query: { text_uid: 'PIONANR5L17B0001', algorithm: 'engine' }
+  })
+})
+
+it("revient à engine si l'algorithme de l'URL est inconnu", async () => {
+  await mountPage('?algorithme=inconnu')
+
+  expect(api).toHaveBeenLastCalledWith('/projections', {
     query: { text_uid: 'PIONANR5L17B0001', algorithm: 'engine' }
   })
 })

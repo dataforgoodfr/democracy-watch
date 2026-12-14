@@ -9,6 +9,7 @@ import {
   reasonLabel,
   countByAlinea,
   matchesSearch,
+  statusKind,
   statusLabel,
   statusVariant,
   targetedArticle,
@@ -81,6 +82,11 @@ describe('libellés', () => {
     expect(statusVariant(null)).toBe('outline')
   })
 
+  it('garde tel quel un sort inconnu au lieu de le dire en attente', () => {
+    expect(statusKind('Satisfait')).toBe('other')
+    expect(statusLabel('Satisfait')).toBe('Satisfait')
+  })
+
   it("explicite l'irrecevabilité financière de l'article 40", () => {
     expect(statusLabel('Irrecevable 40')).toBe('Irrecevable, art. 40')
     expect(statusVariant('Irrecevable 40')).toBe('warning')
@@ -112,6 +118,7 @@ describe('libellés', () => {
     expect(textType('PIONANR5L17B1326')).toBe('Proposition de loi')
     expect(textType('PRJLANR5L17BTC1191')).toBe('Texte de la commission')
     expect(textNumber('PRJLANR5L17BTC1191')).toBe('1191')
+    expect(textNumber('PIONANR5L17B0001')).toBe('1')
   })
 
   it('accorde au pluriel au-delà de un', () => {
@@ -129,6 +136,12 @@ describe('libellés', () => {
         ])
       )
     ).toBe("al. 4, après l'al. 4")
+    const four = ['1', '2', '3', '4'].map(rank =>
+      change({ alinea_id: `T:12:${rank}` })
+    )
+    expect(changeSummary(amendment('A', four))).toBe(
+      'al. 1, al. 2, al. 3 et 1 autre'
+    )
   })
 
   it("cherche dans le numéro, l'auteur et l'article", () => {

@@ -11,6 +11,7 @@ export type StatusKind =
   | 'withdrawn'
   | 'fallen'
   | 'unsupported'
+  | 'other'
 
 export type ChangeKind = 'Suppression' | 'Ajout' | 'Modification'
 
@@ -31,11 +32,13 @@ const STATUS_VARIANTS: Record<StatusKind, BadgeVariants['variant']> = {
   inadmissible: 'warning',
   withdrawn: 'secondary',
   fallen: 'secondary',
-  unsupported: 'secondary'
+  unsupported: 'secondary',
+  other: 'outline'
 }
 
 export function statusKind(status: string | null): StatusKind {
-  return (status && STATUS_KINDS[status]) || 'pending'
+  if (!status) return 'pending'
+  return STATUS_KINDS[status] ?? 'other'
 }
 
 export function statusLabel(status: string | null): string {
@@ -167,7 +170,7 @@ export function changeSummary(amendment: ProjectionAmendment): string {
   if (count === 0) return 'Non projeté'
   const places = amendment.changes.map(changePlace)
   return count > 3
-    ? `${places.slice(0, 3).join(', ')} et ${count - 3} autres`
+    ? `${places.slice(0, 3).join(', ')} et ${plural(count - 3, 'autre')}`
     : places.join(', ')
 }
 
@@ -179,7 +182,8 @@ export function textType(uid: string): string {
 }
 
 export function textNumber(uid: string): string | null {
-  return uid.match(/B(?:TC)?(\d+)$/)?.[1] ?? null
+  const digits = uid.match(/B(?:TC)?(\d+)$/)?.[1]
+  return digits ? String(Number(digits)) : null
 }
 
 export function matchesSearch(
