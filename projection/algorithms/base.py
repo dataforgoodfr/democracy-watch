@@ -53,40 +53,67 @@ class Algorithm(ABC):
     ) -> Preview:
         """Ce que changerait `amendement` adopté seul ; `parent` : l'amendement qu'il sous-amende.
 
-        Par défaut, la différence entre l'entrée et `predict`, sans raison. Un algorithme qui sait
-        ce qu'il modifie, ou pourquoi il ne modifie rien, la redéfinit.
+        Par défaut, la différence entre l'entrée et `predict`, sans raison. Un sous-amendement est
+        montré avec son parent ; s'il ne change rien au parent, aucune modification. Un algorithme
+        qui sait ce qu'il modifie, ou pourquoi il ne modifie rien, la redéfinit.
         """
         adopted = [{**a, "sort": "Adopté"} for a in (parent, amendement) if a]
-        return Preview(changes(entree, self.predict(entree, adopted)))
+        sortie = self.predict(entree, adopted)
+        if parent and sortie == self.predict(entree, adopted[:1]):
+            return Preview()
+        return Preview(changes(entree, sortie))
+
+def similar(old: str, new: str) -> bool:
+    return SequenceMatcher(None, old, new, autojunk=False).ratio() >= 0.5
+
+
+def block_changes(number: str | None, start: int, old: list[str], new: list[str]) -> list[Change]:
+    """Un bloc modifié : `old` (les alinéas start + 1 et suivants) devient `new`. À nombre égal,
+    les alinéas sont appariés dans l'ordre ; sinon, chacun avec le premier alinéa qui lui
+    ressemble, les autres étant retirés ou ajoutés."""
+
+    def added(after: int, line: str) -> Change:
+        return Change(number, None, after if number else None, None, line)
+
+    if len(old) == len(new):
+        pairs = zip(range(start + 1, start + len(old) + 1), old, new, strict=True)
+        return [Change(number, rank, None, before, after) for rank, before, after in pairs]
+
+    result, k = [], 0
+    for rank, before in enumerate(old, start + 1):
+        match = next((x for x in range(k, len(new)) if similar(before, new[x])), None)
+        if match is None:
+            result.append(Change(number, rank, None, before, None))
+            continue
+        result += [added(rank - 1, line) for line in new[k:match]]
+        result.append(Change(number, rank, None, before, new[match]))
+        k = match + 1
+    return result + [added(start + len(old), line) for line in new[k:]]
 
 
 def line_changes(number: str | None, old: list[str], new: list[str]) -> list[Change]:
-    """Les alinéas qui diffèrent. Dans un bloc modifié, les alinéas sont appariés dans l'ordre ;
-    ceux en trop sont retirés ou ajoutés après le dernier alinéa du bloc."""
+    """Les alinéas qui diffèrent."""
     result = []
     for tag, i, j, k, m in SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
-        if tag == "equal":
-            continue
-        for n in range(max(j - i, m - k)):
-            before = old[i + n] if i + n < j else None
-            after = new[k + n] if k + n < m else None
-            added = before is None and number is not None
-            alinea = i + n + 1 if before is not None else None
-            result.append(Change(number, alinea, j if added else None, before, after))
+        if tag != "equal":
+            result += block_changes(number, i, old[i:j], new[k:m])
     return result
 
 
 def changes(entree: list[CorpusArticle], sortie: list[CorpusArticle]) -> tuple[Change, ...]:
-    """Ce qui diffère entre les articles d'entrée et ceux de la sortie."""
+    """Ce qui diffère entre les articles d'entrée et ceux de la sortie ; un article d'entrée
+    absent de la sortie est retiré."""
+
+    def lines(article: CorpusArticle | None) -> list[str]:
+        return [] if not article or article.get("supprime") else article["lignes"]
+
     base = {a["numero"]: a for a in entree if a["numero"]}
     result = []
     for article in sortie:
-        old = base.get(article["numero"] or "")
-        result += line_changes(
-            old["numero"] if old else None,
-            [] if not old or old.get("supprime") else old["lignes"],
-            [] if article.get("supprime") else article["lignes"],
-        )
+        old = base.pop(article["numero"] or "", None)
+        result += line_changes(old["numero"] if old else None, lines(old), lines(article))
+    for number, old in base.items():
+        result += line_changes(number, lines(old), [])
     return tuple(result)
 
 

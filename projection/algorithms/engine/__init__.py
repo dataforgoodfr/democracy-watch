@@ -77,6 +77,6 @@ class Engine(Algorithm):
     ) -> Preview:
         """Le patch du moteur : ses modifications, ou pourquoi il refuse. Un sous-amendement est
         refusé (sous_amendement) : le moteur ne sait pas encore l'appliquer seul."""
-        texts = {a["numero"]: a["lignes"] for a in entree if a["numero"]}
+        texts = {a["numero"]: [] if a.get("supprime") else a["lignes"] for a in entree if a["numero"]}
         patch = preview(texts, to_amendment(amendement))
         return Preview(to_changes(patch), patch.reason, patch.instruction or None)

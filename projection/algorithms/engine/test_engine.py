@@ -290,3 +290,10 @@ def test_preview_says_why_nothing_changes():
     assert (result.changes, result.reason) == ((), "citation_absente")
     assert result.instruction == "Supprimer le mot : « absent »."
     assert preview("Supprimer cet article.", parent_uid="A0").reason == "sous_amendement"
+
+
+def test_preview_treats_a_deleted_article_as_empty():
+    entree = [{"numero": "2", "lignes": LINES, "supprime": True}]
+    result = Engine().preview(entree, amendment("Supprimer l’alinéa 3."))
+
+    assert (result.changes, result.reason) == ((), "article_introuvable")

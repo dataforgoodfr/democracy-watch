@@ -57,4 +57,36 @@ def test_sub_amendment_is_adopted_with_its_parent():
 
     algorithm.preview(ENTREE, {"uid": "A2", "sort": "Rejeté"}, parent={"uid": "A1", "sort": None})
 
-    assert algorithm.received == [("A1", "Adopté"), ("A2", "Adopté")]
+    assert algorithm.received[:2] == [("A1", "Adopté"), ("A2", "Adopté")]
+
+
+class ParentOnly(Algorithm):
+    """Applique le parent A1 (supprime l'alinéa 3) et ignore les sous-amendements."""
+
+    name = "parent_only"
+
+    def predict(self, entree, amendements):
+        if any(a["uid"] == "A1" for a in amendements):
+            return [{"numero": "2", "lignes": ["Un.", "Deux."]}]
+        return entree
+
+
+def test_ignored_sub_amendment_does_not_take_its_parent_changes():
+    preview = ParentOnly().preview(ENTREE, {"uid": "A2"}, parent={"uid": "A1"})
+
+    assert preview == Preview()
+
+
+def test_an_added_alinea_is_not_mistaken_for_the_one_it_precedes():
+    sortie: list[CorpusArticle] = [
+        {"numero": "2", "lignes": ["Un.", "Tout nouveau texte.", "Deux bis.", "Trois."]}
+    ]
+
+    assert preview(sortie).changes == (
+        Change("2", None, 1, None, "Tout nouveau texte."),
+        Change("2", 2, None, "Deux.", "Deux bis."),
+    )
+
+
+def test_an_article_missing_from_the_output_is_removed():
+    assert [c.alinea for c in preview([]).changes] == [1, 2, 3]
