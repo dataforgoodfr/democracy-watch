@@ -1,5 +1,6 @@
 # Vérifie que les types du frontend (app/types/api.d.ts) correspondent au schéma de l'API.
-# Se déclenche aussi sur les PR backend : un changement de modèle de réponse doit être répercuté.
+# Se déclenche aussi sur les PR backend : un changement de modèle de réponse ou de version de
+# FastAPI doit être répercuté.
 name: "CI: API types"
 
 on:
@@ -8,6 +9,8 @@ on:
       - "backend/api/**"
       - "frontend/app/types/**"
       - "frontend/package.json"
+      - "pyproject.toml"
+      - "uv.lock"
       - ".github/workflows/ci-api-types.yml"
   push:
     branches: [main]
@@ -15,6 +18,8 @@ on:
       - "backend/api/**"
       - "frontend/app/types/**"
       - "frontend/package.json"
+      - "pyproject.toml"
+      - "uv.lock"
       - ".github/workflows/ci-api-types.yml"
 
 permissions:
@@ -32,7 +37,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with:
           enable-cache: true
           python-version: "3.14"
