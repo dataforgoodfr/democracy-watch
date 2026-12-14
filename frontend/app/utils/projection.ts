@@ -43,6 +43,23 @@ export function statusLabel(status: string | null): string {
   return statusKind(status) === 'pending' ? 'En attente' : (status ?? '')
 }
 
+// Les raisons du moteur (engine) ; celles d'un autre algorithme sont affichées telles quelles.
+const REASONS: Record<string, string> = {
+  non_compris: 'dispositif non compris',
+  article_introuvable: 'article visé introuvable',
+  cible_introuvable: 'alinéa visé introuvable',
+  cible_disparue: 'article déjà réécrit ou supprimé',
+  citation_absente: 'mots cités absents du texte',
+  citation_multiple: 'mots cités présents plusieurs fois',
+  bloc_incoherent: 'dispositif incohérent',
+  sous_amende: 'sous-amendé',
+  sous_amendement: 'sous-amendement, non projeté seul'
+}
+
+export function reasonLabel(reason: string): string {
+  return REASONS[reason] ?? reason
+}
+
 export function statusVariant(status: string | null): BadgeVariants['variant'] {
   return STATUS_VARIANTS[statusKind(status)]
 }

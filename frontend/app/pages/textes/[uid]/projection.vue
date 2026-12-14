@@ -220,14 +220,22 @@
             <p v-if="!selected" class="text-dw-texte-mention">
               Sélectionnez un amendement pour voir sa projection.
             </p>
-            <p
+            <div
               v-else-if="!selected.changes.length"
-              class="text-dw-texte-mention"
+              class="flex flex-col gap-dw-2v text-dw-texte-mention"
               data-testid="not-projected"
             >
-              L'algorithme {{ projection.algorithm }} n'a pas su projeter
-              l'amendement n°{{ selected.number }}.
-            </p>
+              <p>
+                L'algorithme {{ projection.algorithm }} n'a pas su projeter
+                l'amendement n°{{ selected.number
+                }}<template v-if="selected.reason">
+                  : {{ reasonLabel(selected.reason) }}</template
+                >.
+              </p>
+              <p v-if="selected.instruction">
+                Instruction non appliquée : « {{ selected.instruction }} »
+              </p>
+            </div>
             <ProjectionText
               v-else
               :articles="projection.articles"

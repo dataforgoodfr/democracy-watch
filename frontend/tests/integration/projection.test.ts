@@ -37,6 +37,8 @@ const PROJECTION: Projection = {
       author: 'Mme Durand',
       status: 'Adopté',
       parent_uid: null,
+      reason: null,
+      instruction: null,
       changes: [
         {
           article: 'PREMIER',
@@ -60,6 +62,8 @@ const PROJECTION: Projection = {
       author: 'M. Martin',
       status: null,
       parent_uid: null,
+      reason: null,
+      instruction: null,
       changes: [
         {
           article: 'PREMIER',
@@ -78,6 +82,8 @@ const PROJECTION: Projection = {
       author: null,
       status: 'Rejeté',
       parent_uid: null,
+      reason: 'citation_absente',
+      instruction: 'Supprimer le mot : « absent ».',
       changes: []
     },
     {
@@ -87,6 +93,8 @@ const PROJECTION: Projection = {
       author: 'Mme Petit',
       status: 'Irrecevable 40',
       parent_uid: null,
+      reason: null,
+      instruction: null,
       changes: [
         {
           article: 'PREMIER',
@@ -176,9 +184,10 @@ it("signale un amendement que l'algorithme n'a pas projeté", async () => {
 
   await item(wrapper, 'CE3').trigger('click')
 
-  expect(wrapper.get('[data-testid=not-projected]').text()).toContain(
-    "n'a pas su projeter l'amendement n°CE3"
-  )
+  const message = wrapper.get('[data-testid=not-projected]').text()
+  expect(message).toContain("n'a pas su projeter l'amendement n°CE3")
+  expect(message).toContain('mots cités absents du texte')
+  expect(message).toContain('« Supprimer le mot : « absent ». »')
 })
 
 it("place un alinéa ajouté après l'alinéa qu'il suit", async () => {

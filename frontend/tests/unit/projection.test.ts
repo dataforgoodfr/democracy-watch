@@ -6,6 +6,7 @@ import {
   changeSummary,
   excerpt,
   plural,
+  reasonLabel,
   countByAlinea,
   matchesSearch,
   statusLabel,
@@ -32,6 +33,8 @@ const amendment = (uid: string, changes: Change[]): ProjectionAmendment => ({
   author: null,
   status: null,
   parent_uid: null,
+  reason: null,
+  instruction: null,
   changes
 })
 
@@ -81,6 +84,11 @@ describe('libellés', () => {
   it("explicite l'irrecevabilité financière de l'article 40", () => {
     expect(statusLabel('Irrecevable 40')).toBe('Irrecevable, art. 40')
     expect(statusVariant('Irrecevable 40')).toBe('warning')
+  })
+
+  it("traduit la raison du moteur et garde celle d'un autre algorithme", () => {
+    expect(reasonLabel('citation_absente')).toBe('mots cités absents du texte')
+    expect(reasonLabel('autre_raison')).toBe('autre_raison')
   })
 
   it("nomme un alinéa d'après son identifiant", () => {
