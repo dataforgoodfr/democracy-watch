@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from backend.api.app import projections
 from backend.api.app.api import app
+from projection.algorithms import Algorithm
 from projection.datasources import tricoteuses
 
 TEXT = tricoteuses.Text(
@@ -169,3 +170,20 @@ def test_lists_algorithms():
 
 def test_amendments_carry_their_author(calls):
     assert get(algorithm="identity").json()["amendments"][0]["author"] == "Auteur de CE1"
+
+
+def test_an_amendment_that_crashes_the_algorithm_does_not_break_the_others(calls, monkeypatch):
+    class Fragile(Algorithm):
+        name = "fragile"
+
+        def predict(self, entree, amendements):
+            if any(a["uid"] == "CE3" for a in amendements):
+                raise ValueError("dispositif inattendu")
+            return entree
+
+    monkeypatch.setattr(projections, "all_algorithms", lambda: [Fragile()])
+    response = get(algorithm="fragile")
+
+    assert response.status_code == 200
+    reasons = {a["uid"]: a["reason"] for a in response.json()["amendments"]}
+    assert (reasons["CE3"], reasons["CE1"]) == ("erreur", None)

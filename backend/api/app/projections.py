@@ -13,6 +13,7 @@ amendements qui le visent n'y changent rien.
 """
 
 import dataclasses
+import logging
 import re
 import time
 from difflib import SequenceMatcher
@@ -27,6 +28,7 @@ from projection.datasources import tricoteuses
 from projection.eval.formats import CorpusArticle
 
 router = APIRouter(prefix="/projections", tags=["Projections"])
+log = logging.getLogger(__name__)
 
 AMENDMENTS_TTL = 600  # secondes : les sorts changent pendant l'examen du texte
 _amendments: dict[str, tuple[float, list[tricoteuses.Amendement]]] = {}
@@ -140,10 +142,15 @@ def preview_amendment(
     amendment: tricoteuses.Amendement,
     parent: tricoteuses.Amendement | None,
 ) -> Amendment:
-    """L'amendement et ce qu'il changerait s'il était adopté seul."""
-    preview = algorithm.preview(
-        entree(text), dataclasses.asdict(amendment), parent and dataclasses.asdict(parent)
-    )
+    """L'amendement et ce qu'il changerait s'il était adopté seul. Si l'algorithme plante sur
+    cet amendement, il est rendu sans modification (raison « erreur »), les autres restent."""
+    try:
+        preview = algorithm.preview(
+            entree(text), dataclasses.asdict(amendment), parent and dataclasses.asdict(parent)
+        )
+    except Exception:
+        log.exception("%s a planté sur l'amendement %s", algorithm.name, amendment.uid)
+        preview = base.Preview(reason="erreur")
     return Amendment(
         uid=amendment.uid,
         number=amendment.numero,
