@@ -1,0 +1,214 @@
+start: clause | (_part_number _consequence? clause)+
+
+// La ponctuation qui termine une clause reste hors des lignes de son instruction.
+?clause: located_action ("." | ";")?
+located_action: action
+_part_number: _ROMAN "."? ("–" | "—" | "-")
+_consequence: ("en" | "En") "conséquence" ","
+
+?action: insertion
+       | substitution
+       | rewrite
+       | deletion
+       | repetition
+
+insertion: paragraph_point _insert new_paragraphs                  -> insert
+         | word_completion_point "par" word_content                -> insert
+         | sentence_completion_point "par" sentence_content        -> insert
+         | sentence_point ","? _insert sentence_content            -> insert
+         | article_completion_point "par" new_paragraphs           -> insert
+         | cited_point _insert word_content                        -> insert
+         | implicit_point _insert word_content                     -> insert
+         | at_scope ","? _insert (word_content | sentence_content) -> insert_in_scope
+
+_complete: "compléter" | "Compléter"
+_insert: "insérer" | "Insérer" | "ajouter" | "Ajouter"
+paragraph_point: _after paragraph_ref ","? -> after
+               | _au "début" ","? -> article_start
+word_completion_point: _complete scoped_ref ","? -> after_scope
+                     | at_scope ","? _complete -> after_scope
+                     | at_scope ","? _complete the_ordinal "phrase" -> after_sentence
+sentence_completion_point: _complete paragraph_ref -> after
+                         | _complete _current_text -> after_last_paragraph
+sentence_point: point_side sentence_ref -> point
+article_completion_point: _complete _current_text -> article_end
+cited_point: at_scope ","? point_side cited_occurrence ":"? citation ","?
+implicit_point: leading_anchor -> after_implicit_anchor
+sentence_content: _new_sentences ":"? citation
+_new_sentences: "la" "phrase" "suivante"?
+              | "une" "phrase" "ainsi" "rédigée"
+              | "les" _SPELLED_COUNT "phrases" "suivantes"
+
+substitution: _substitute substituted_paragraphs ","? new_paragraphs -> replace
+            | substituted_words ","? substitute_content             -> replace
+            | replaced_words "par" word_content                     -> replace
+
+_substitute: "substituer" | "Substituer"
+_replace: "remplacer" | "Remplacer"
+?substituted_paragraphs: "à" numbered_paragraph | "aux" plural_paragraphs
+substituted_words: at_scope ","? _substitute selected_occurrence ":"? citation -> cited_words
+                 | _substitute selected_occurrence ":"? citation -> implicit_words
+replaced_words: at_scope ","? _replace cited_occurrence ":"? citation -> cited_words
+substitute_content: _substitute_replacement ":"? citation -> text_content
+
+rewrite: paragraph_rewrite paragraphs                          -> replace
+       | _draft "ainsi" sentence_ref ":" sentence_citation     -> replace
+       | article_rewrite paragraphs                            -> replace
+       | tail_rewrite text_content                             -> replace
+       | head_rewrite new_head_content                         -> replace_head
+
+_draft: "rédiger" | "Rédiger"
+_restore: "rétablir" | "Rétablir"
+?paragraph_rewrite: _draft "ainsi" paragraph_ref ":"
+                  | _draft "ainsi" "les" plural_paragraphs ":"
+                  | _restore paragraph_ref _new_wording ":"
+article_rewrite: _draft "ainsi" (_current_text | _bill_article) ":"
+                | _restore "ainsi" _current_text ":"
+                | _restore _current_text _new_wording ":"
+_new_wording: "dans" "la" "rédaction" ("suivante" | "suivant")
+_bill_article: "l'article" (_number "er"? (_LATIN_SUFFIX | _CAPITAL)* | "premier" | "unique")
+?head_rewrite: _draft "ainsi" start_of_scope ":"
+tail_rewrite: leading_anchor _draft "ainsi" tail_end ":" -> tail
+            | at_scope ","? leading_anchor _draft "ainsi" tail_end ":" -> located_tail
+text_content: citation
+sentence_citation: citation -> sentence_content
+new_head_content: citation
+
+deletion: _delete deletion_target -> delete
+        | deleted_words           -> delete
+        | deleted_tail            -> delete
+
+_delete: "supprimer" | "Supprimer"
+?deletion_target: "cet" "article" -> current_article
+                | paragraph_ref | sentence_ref | "les" plural_paragraphs
+                | "les" SPELLED_COUNT "premiers" "alinéas" -> first_paragraphs
+deleted_words: at_scope ","? _delete cited_occurrence ":"? citation -> cited_words
+deleted_tail: leading_anchor _delete tail_end -> tail
+            | at_scope ","? leading_anchor _delete tail_end -> located_tail
+
+repetition: _same_change at_scope (_target_separator at_scope)* -> repeat
+          | at_scope ","? _same_change                          -> repeat
+
+_target_separator: "," "et"? | "et"
+_same_change: ("procéder" | "Procéder") "à" "la" "même" ("substitution" | "insertion" | "suppression" | "modification" | "rédaction")
+
+// Formes communes à plusieurs instructions
+
+_after: "après" | "Après"
+_before: "avant" | "Avant"
+_au: "au" | "Au"
+_at: "à" | "À" | "A"
+_l_alinea: "l'alinéa" | "L'alinéa" | "alinéa" | "Alinéa"
+_l_annee: "l'année" | "L'année"
+_current_text: "cet" ("article" | "amendement")
+
+point_side: _after -> ending
+          | _before -> beginning
+leading_anchor: _after cited_occurrence ":"? citation ","?
+
+// Où s'arrête une fin réécrite ou supprimée. « la fin de l'alinéa » et « la fin de la
+// première phrase » désignent l'alinéa implicite : le lieu de la clause, sinon celui de
+// la clause précédente.
+?tail_end: end_of_scope | sentence_ref
+         | "la" "fin" "de" _l_alinea -> paragraph_end
+         | "la" "fin" "de" the_ordinal "phrase" -> sentence_end
+
+word_content: _cited_kind ":"? citation -> text_content
+?new_paragraphs: _l_alinea "suivant" ":" one_paragraph
+               | "un" "alinéa" "ainsi" "rédigé" ":" one_paragraph
+               | "les" SPELLED_COUNT "alinéas" "suivants" ":" paragraphs -> counted_paragraphs
+               | "les" "alinéas" "suivants" ":" paragraphs
+
+one_paragraph: INSERTED_LINE -> inserted_paragraphs
+paragraphs: INSERTED_LINE+   -> inserted_paragraphs
+
+citation: quoted | shared_quote
+shared_quote: "«" _quote_part* shared_inner
+shared_inner: "«" _quote_part* "»"
+quoted: "«" _quote_part* "»"
+_quote_part: QUOTED_TEXT | quoted
+
+?of_scope: of_paragraphs | "de" sentence_ref
+?end_of_scope: "la" "fin" of_scope
+?start_of_scope: "le" "début" of_scope
+scoped_ref: paragraph_ref -> whole
+          | sentence_ref -> whole
+          | end_of_scope -> end_scope
+
+?at_scope: _at scoped_ref
+         | ("dans" | "Dans" | _at) "chacun" "des" plural_paragraphs -> each_scope
+         | numbered_paragraph -> whole
+         | _au same_paragraph -> whole
+         | _au ordinal_paragraph -> whole
+         | ("audit" | "Audit") aforesaid_paragraph -> whole
+         | ("aux" | "Aux") plural_paragraphs -> whole
+         | _au "début" of_scope -> start_scope
+         | _at the_ordinal "phrase" -> implicit_sentence
+         | _at "la" "fin" -> implicit_end
+         | _au "début" -> implicit_start
+
+sentence_ref: the_ordinal "phrase" of_paragraphs       -> sentence
+            | "la" "même" ordinal "phrase" of_paragraphs? -> same_paragraph_sentence
+            | "la" "même" "phrase" of_paragraphs?      -> same_sentence
+            | "ladite" ordinal "phrase" of_paragraphs? -> same_paragraph_sentence
+            | "la" "phrase" "unique" of_paragraphs    -> unique_sentence
+?of_paragraphs: "de" numbered_paragraph
+              | "du" same_paragraph
+              | "de" "ce" same_paragraph
+              | "dudit" aforesaid_paragraph
+              | "du" "même"? ordinal_paragraph
+              | "des" plural_paragraphs
+?paragraph_ref: numbered_paragraph
+              | ("le" | "ce") same_paragraph
+              | "le" ordinal_paragraph ("de" _current_text)?
+              | "ledit" aforesaid_paragraph
+?same_paragraph: "même" aforesaid_paragraph
+aforesaid_paragraph: "alinéa" _number -> single_paragraph
+                   | "alinéa"        -> same
+ordinal_paragraph: PAR_ORDINAL "alinéa"
+numbered_paragraph: _l_alinea _number -> single_paragraph
+                  | _l_alinea "unique" -> single_first
+plural_paragraphs: "alinéas" _number "à" _number -> paragraph_range
+                 | "alinéas" _number ("," _number)* "et" _number -> paragraph_group
+_number: NUMBER
+
+?the_ordinal: "la" ordinal | "l'avant-dernière" -> penultimate
+ordinal: ORDINAL
+
+cited_occurrence: _cited_kind -> unique
+                | the_ordinal "occurrence" _of_kind -> nth
+                | "les" SPELLED_COUNT "occurrences" _of_kind -> expect
+selected_occurrence: _selected_words -> unique
+                   | "à" the_ordinal "occurrence" _of_kind -> nth
+                   | "aux" SPELLED_COUNT "occurrences" _of_kind -> expect
+_cited_kind: (_one_kind "et")* (_word_article _word_kind _following? | _l_annee)
+_one_kind: _word_article _word_kind | _l_annee
+_word_article: "le" | "la" | "les"
+_word_kind: "mot" | "mots" | "signe" | "signes" | "référence" | "références" | "mention" | "mentions"
+          | "taux" | "nombre" | "montant" | "chiffre" | "date" | "durée"
+_following: "suivant" | "suivants" | "suivante" | "suivantes"
+_of_kind: ("du" | "des" | "de" "la") _word_kind | "de" "l'année"
+_selected_words: _selected_word ("et" _selected_word)*
+_selected_word: ("au" | "aux" | "à" "la") _word_kind | "à" "l'année"
+_substitute_replacement: "par"? _replacement_word ("et" _replacement_word)*
+_replacement_word: ("le" | "Le" | "la" | "La" | "les" | "Les") _word_kind | _l_annee
+
+_ROMAN: /[IVX]+/
+_CAPITAL: /[A-Z]/
+NUMBER: /[1-9][0-9]*/
+// Forme lexicale des comptes en lettres (« vingt-huit », « soixante-et-onze »).
+// Le transformateur appelle numbers.spelled_count quand il a besoin de la valeur.
+SPELLED_COUNT: /(?:deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingts?|trente|quarante|cinquante|soixante)(?:-(?:et-)?(?:un|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingts?))*(?![\w-])/
+_SPELLED_COUNT: SPELLED_COUNT
+ORDINAL: "première" | "deuxième" | "seconde" | "troisième" | "quatrième" | "cinquième" | "dernière" | "avant-dernière"
+PAR_ORDINAL: "premier" | "deuxième" | "second" | "troisième" | "quatrième" | "cinquième" | "sixième" | "septième"
+           | "huitième" | "neuvième" | "dixième" | "onzième" | "douzième" | "treizième" | "quatorzième"
+           | "quinzième" | "seizième" | "dix-septième" | "dix-huitième" | "dix-neuvième" | "vingtième" | "dernier"
+_LATIN_SUFFIX: "bis" | "ter" | "quater" | "quinquies" | "sexies" | "septies" | "octies" | "nonies" | "decies"
+INSERTED_LINE: /«[^\n]+/
+// Commencer les morceaux à une frontière de guillemet, pour que la mise en page ignorée ne
+// crée pas de lectures en double. Les morceaux faits seulement de blancs peuvent être
+// ignorés, car le transformateur découpe le texte d'origine.
+QUOTED_TEXT: /(?<=[«»])(?=[^«»]*[^«» \t\r\n])[^«»]+/
+
+%ignore /[ \t\r]+|\n/
