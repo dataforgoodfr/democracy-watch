@@ -92,6 +92,10 @@ export interface components {
             parent_uid: string | null;
             /** Changes */
             changes: components["schemas"]["Change"][];
+            /** Reason */
+            reason: string | null;
+            /** Instruction */
+            instruction: string | null;
         };
         /** Article */
         Article: {
