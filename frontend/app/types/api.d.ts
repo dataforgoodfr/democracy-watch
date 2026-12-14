@@ -76,43 +76,11 @@ export interface components {
             /** Text */
             text: string;
         };
-        /** Amendment */
-        Amendment: {
-            /** Uid */
-            uid: string;
-            /** Number */
-            number: string;
-            /** Article */
-            article: string | null;
-            /** Author */
-            author: string | null;
-            /** Status */
-            status: string | null;
-            /** Parent Uid */
-            parent_uid: string | null;
-            /** Changes */
-            changes: components["schemas"]["Change"][];
-            /** Reason */
-            reason: string | null;
-            /** Instruction */
-            instruction: string | null;
-        };
-        /** Article */
-        Article: {
-            /** Number */
-            number: string;
-            /** Deleted */
-            deleted: boolean;
-            /** Unchanged */
-            unchanged: boolean;
-            /** Alineas */
-            alineas: components["schemas"]["Alinea"][];
-        };
         /**
-         * Change
+         * AlineaChange
          * @description Un alinéa modifié, retiré ou ajouté par l'amendement.
          */
-        Change: {
+        AlineaChange: {
             /** Article */
             article: string | null;
             /** Alinea Id */
@@ -128,6 +96,38 @@ export interface components {
                 "=" | "-" | "+",
                 string
             ][];
+        };
+        /** Amendment */
+        Amendment: {
+            /** Uid */
+            uid: string;
+            /** Number */
+            number: string;
+            /** Article */
+            article: string | null;
+            /** Author */
+            author: string | null;
+            /** Status */
+            status: string | null;
+            /** Parent Uid */
+            parent_uid: string | null;
+            /** Changes */
+            changes: components["schemas"]["AlineaChange"][];
+            /** Reason */
+            reason: string | null;
+            /** Instruction */
+            instruction: string | null;
+        };
+        /** Article */
+        Article: {
+            /** Number */
+            number: string;
+            /** Deleted */
+            deleted: boolean;
+            /** Unchanged */
+            unchanged: boolean;
+            /** Alineas */
+            alineas: components["schemas"]["Alinea"][];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
