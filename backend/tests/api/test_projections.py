@@ -6,7 +6,6 @@ from fastapi.testclient import TestClient
 
 from backend.api.app import projections
 from backend.api.app.api import app
-from projection.algorithms import Algorithm
 from projection.datasources import tricoteuses
 
 TEXT = tricoteuses.Text(
@@ -120,19 +119,13 @@ def test_each_amendment_is_projected_alone(calls):
     assert changes(body, "CE4") == []
 
 
-def test_sub_amendment_is_projected_with_its_parent():
-    received = []
+def test_unapplied_amendments_say_why(calls):
+    body = get(algorithm="engine").json()
+    reasons = {a["uid"]: (a["reason"], a["instruction"]) for a in body["amendments"]}
 
-    class Spy(Algorithm):
-        name = "spy"
-
-        def predict(self, entree, amendements):
-            received.extend((a["uid"], a["sort"]) for a in amendements)
-            return entree
-
-    projections.preview(Spy(), TEXT, AMENDMENTS[4], parent=AMENDMENTS[0])
-
-    assert received == [("CE1", "Adopté"), ("CE5", "Adopté")]
+    assert reasons["CE1"] == (None, None)
+    assert reasons["CE4"] == ("non_compris", "Rédiger autrement, sans dire comment.")
+    assert reasons["CE5"] == ("sous_amendement", None)
 
 
 def test_identity_changes_nothing(calls):

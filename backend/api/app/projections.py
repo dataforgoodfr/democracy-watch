@@ -4,10 +4,9 @@ Source : l'API Tricoteuses, par son adaptateur, en attendant que le lake ait des
 comme ceux de l'évaluation. Un alinéa est désigné par « <texte>:<article>:<rang> », le rang compté
 à partir de 1 comme « al. 4 » : une version de texte ne change plus, l'identifiant est stable.
 
-Les modifications sont calculées en comparant le texte à la prédiction, pour que tout algorithme
-de projection/algorithms/ convienne. Un amendement sans modification est un amendement que
-l'algorithme n'a pas su appliquer. Un sous-amendement est appliqué avec son parent, sans lequel il
-ne vise rien, comme dans la visionneuse (projection/tools/viewer).
+Les modifications viennent de Algorithm.preview : l'amendement adopté seul, avec son parent s'il
+en sous-amende un. Un amendement sans modification est un amendement que l'algorithme n'a pas su
+appliquer ; `reason` dit pourquoi quand l'algorithme le sait.
 
 Limite : un article « (Non modifié) » arrive sans texte (tricoteuses.Article.inchange) ; les
 amendements qui le visent n'y changent rien.
@@ -23,7 +22,7 @@ import requests
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from projection.algorithms import PRODUCTION, Algorithm, all_algorithms
+from projection.algorithms import PRODUCTION, Algorithm, all_algorithms, base
 from projection.datasources import tricoteuses
 from projection.eval.formats import CorpusArticle
 
@@ -64,6 +63,8 @@ class Amendment(BaseModel):
     status: str | None
     parent_uid: str | None
     changes: list[Change]
+    reason: str | None  # sans modification : pourquoi, si l'algorithme le sait
+    instruction: str | None  # la partie du dispositif qui n'a pas été appliquée
 
 
 class Projection(BaseModel):
@@ -112,31 +113,18 @@ def segments(before: str | None, after: str | None) -> list[tuple[str, str]]:
     return result
 
 
-def line_changes(text_uid: str, number: str | None, old: list[str], new: list[str]) -> list[Change]:
-    """Les alinéas qui diffèrent. Dans un bloc modifié, les alinéas sont appariés dans l'ordre ;
-    ceux en trop sont retirés ou ajoutés après le dernier alinéa du bloc."""
+def to_change(text_uid: str, change: base.Change) -> Change:
+    def ident(rank: int | None) -> str | None:
+        return alinea_id(text_uid, change.article, rank) if change.article and rank else None
 
-    def ident(rank: int) -> str | None:
-        return alinea_id(text_uid, number, rank) if number and rank else None
-
-    changes = []
-    for tag, i, j, k, m in SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
-        if tag == "equal":
-            continue
-        for n in range(max(j - i, m - k)):
-            before = old[i + n] if i + n < j else None
-            after = new[k + n] if k + n < m else None
-            changes.append(
-                Change(
-                    article=number,
-                    alinea_id=ident(i + n + 1) if before is not None else None,
-                    inserted_after=ident(j) if before is None else None,
-                    before=before,
-                    after=after,
-                    segments=segments(before, after),
-                )
-            )
-    return changes
+    return Change(
+        article=change.article,
+        alinea_id=ident(change.alinea),
+        inserted_after=ident(change.after_alinea),
+        before=change.before,
+        after=change.after,
+        segments=segments(change.before, change.after),
+    )
 
 
 def entree(text: tricoteuses.Text) -> list[CorpusArticle]:
@@ -146,26 +134,27 @@ def entree(text: tricoteuses.Text) -> list[CorpusArticle]:
     ]
 
 
-def preview(
+def preview_amendment(
     algorithm: Algorithm,
     text: tricoteuses.Text,
     amendment: tricoteuses.Amendement,
     parent: tricoteuses.Amendement | None,
-) -> list[Change]:
-    """Ce que changerait l'amendement s'il était adopté seul, avec son parent s'il en a un."""
-    adopted = [{**dataclasses.asdict(a), "sort": "Adopté"} for a in (parent, amendment) if a]
-    base = {a["numero"]: a for a in entree(text)}
-    changes = []
-    for article in algorithm.predict(entree(text), adopted):
-        number = article["numero"]
-        old = base.get(number)
-        changes += line_changes(
-            text.uid,
-            number if old else None,
-            [] if not old or old.get("supprime") else old["lignes"],
-            [] if article.get("supprime") else article["lignes"],
-        )
-    return changes
+) -> Amendment:
+    """L'amendement et ce qu'il changerait s'il était adopté seul."""
+    preview = algorithm.preview(
+        entree(text), dataclasses.asdict(amendment), parent and dataclasses.asdict(parent)
+    )
+    return Amendment(
+        uid=amendment.uid,
+        number=amendment.numero,
+        article=amendment.article_vise,
+        author=amendment.auteur,
+        status=amendment.sort,
+        parent_uid=amendment.parent_uid,
+        changes=[to_change(text.uid, change) for change in preview.changes],
+        reason=preview.reason,
+        instruction=preview.instruction,
+    )
 
 
 class Algorithms(BaseModel):
@@ -208,15 +197,7 @@ def get_projection(text_uid: str, algorithm: str = PRODUCTION) -> Projection:
             for a in text.articles
         ],
         amendments=[
-            Amendment(
-                uid=a.uid,
-                number=a.numero,
-                article=a.article_vise,
-                author=a.auteur,
-                status=a.sort,
-                parent_uid=a.parent_uid,
-                changes=preview(algorithms[algorithm], text, a, by_uid.get(a.parent_uid or "")),
-            )
+            preview_amendment(algorithms[algorithm], text, a, by_uid.get(a.parent_uid or ""))
             for a in amendments
         ],
     )
