@@ -103,3 +103,102 @@ def test_missing_corpus(built):
     (built / "test.jsonl").unlink()
     with pytest.raises(SystemExit, match="download --split test"):
         run.load_steps("test")
+
+
+def test_changed_algorithms(tmp_path):
+    available = ["identity", "regex_v0", "engine"]
+    # Modification ou ajout d'un algorithme (avec son import dans __init__.py)
+    assert (
+        run.changed_algorithms(
+            [
+                "projection/algorithms/engine/reading.py",
+                "projection/algorithms/engine/test_engine.py",
+                "projection/algorithms/__init__.py",
+            ],
+            available,
+            algorithms_dir=tmp_path,
+        )
+        == ["engine"]
+    )
+    # Changement seul de PRODUCTION dans __init__.py
+    assert (
+        run.changed_algorithms(
+            ["projection/algorithms/__init__.py"],
+            available,
+            production="regex_v0",
+            algorithms_dir=tmp_path,
+        )
+        == ["regex_v0"]
+    )
+    # Suppression d'un dossier d'algorithme : plus sur disque ni dans available
+    assert (
+        run.changed_algorithms(
+            ["projection/algorithms/old_algo/__init__.py", "projection/algorithms/__init__.py"],
+            available,
+            algorithms_dir=tmp_path,
+        )
+        == []
+    )
+    # Nouvel algorithme sur disque mais oublié dans __init__.py : renvoyé pour que select échoue
+    unregistered = tmp_path / "forgotten"
+    unregistered.mkdir()
+    (unregistered / "__init__.py").write_text("# oublié\n", encoding="utf-8")
+    assert (
+        run.changed_algorithms(
+            ["projection/algorithms/forgotten/__init__.py"],
+            available,
+            algorithms_dir=tmp_path,
+        )
+        == ["forgotten"]
+    )
+    # Code partagé : relance tout
+    for shared in [
+        "projection/algorithms/base.py",
+        "projection/eval/metrics/words.py",
+        "projection/engine/grammaires/commun.lark",
+        "scripts/eval_corpus.py",
+        ".github/workflows/eval.yml",
+    ]:
+        assert run.changed_algorithms([shared], available, algorithms_dir=tmp_path) == available
+    # Docs, tests et visionneuse : rien à relancer
+    assert (
+        run.changed_algorithms(
+            [
+                "docs/systeme-eval.md",
+                "projection/eval/test_run.py",
+                "projection/tools/viewer/app.py",
+                "backend/api/app/api.py",
+            ],
+            available,
+            algorithms_dir=tmp_path,
+        )
+        == []
+    )
+
+
+def test_main_changed(built, monkeypatch, capsys):
+    monkeypatch.setattr(
+        run, "git_changed_files", lambda ref: ["projection/algorithms/identity/__init__.py"]
+    )
+    run.main(["--changed", "origin/main", "--jsonl", str(built / "scores.jsonl")])
+    rows = [json.loads(line) for line in (built / "scores.jsonl").read_text().splitlines()]
+    assert {row["algorithm"] for row in rows} == {"identity"}
+
+    # Aucun algorithme touché : fichiers vides, pas d'erreur
+    monkeypatch.setattr(run, "git_changed_files", lambda ref: ["docs/systeme-eval.md"])
+    run.main(
+        [
+            "--changed",
+            "origin/main",
+            "--json",
+            str(built / "empty.json"),
+            "--jsonl",
+            str(built / "empty.jsonl"),
+        ]
+    )
+    assert "No algorithm affected" in capsys.readouterr().out
+    assert (built / "empty.json").read_text() == "{}\n"
+    assert (built / "empty.jsonl").read_text() == ""
+
+    with pytest.raises(SystemExit, match="not both"):
+        run.main(["identity", "--changed", "origin/main"])
