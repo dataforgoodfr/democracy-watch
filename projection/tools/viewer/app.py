@@ -26,6 +26,7 @@ from projection.eval.run import load_steps
 SPLIT = "dev"
 DEFAULT = "regex_v1"  # l'algorithme affiché à l'ouverture, s'il existe ; sinon la prod
 WORD = re.compile(r"\S+\s*")  # un mot et les blancs qui le suivent (dont les fins d'alinéa)
+LINE_WORD = re.compile(r"^\s*\S+\s*|\S+\s*")  # un mot et ses blancs au sein d'un seul alinéa
 TAG = re.compile(r"<[^>]+>")
 TARGET = re.compile(r"^ART\.\s+(.+)$")  # « ART. 5 BIS » ; « APRÈS ART. 5 » vise un article créé
 
@@ -144,6 +145,11 @@ def page():
     return FileResponse(Path(__file__).with_name("index.html"))
 
 
+@app.get("/simple")
+def simple_page():
+    return FileResponse(Path(__file__).with_name("simple.html"))
+
+
 @app.get("/api/versions")
 def versions():
     """Les algorithmes : celui par défaut en premier (la page affiche le premier), puis la prod."""
@@ -247,4 +253,139 @@ def amendement_detail(version: str, step: str, article: str, uid: str):
         "reel": diff(official["entree"], official["officiel"]),
         "ecart": diff(predicted, official["officiel"]),
         "inchange": normalize(predicted) == normalize(official["entree"]),
+    }
+
+
+def annotated_lines(lines: list[str], tags: list[str], touched: set[int]) -> list[dict]:
+    """Alinéas numérotés dès 1 avec leurs segments (« = », « - » ou « + »)."""
+    it, result = iter(tags), []
+    for i, line in enumerate(lines):
+        segs: list[dict] = []
+        for word in LINE_WORD.findall(line):
+            t = next(it)
+            if segs and segs[-1]["t"] == t:
+                segs[-1]["s"] += word
+            else:
+                segs.append({"t": t, "s": word})
+        result.append({"numero": i + 1, "touche": i in touched, "segments": segs})
+    return result
+
+
+def compare_lines(before: list[str], after: list[str]) -> tuple[list[dict], list[dict]]:
+    """Compare deux listes d'alinéas : suppressions (« - ») à gauche, ajouts (« + ») à droite."""
+    old = [(i, w) for i, line in enumerate(before) for w in LINE_WORD.findall(line)]
+    new = [(j, w) for j, line in enumerate(after) for w in LINE_WORD.findall(line)]
+    old_tags, new_tags = ["-"] * len(old), ["+"] * len(new)
+    old_touched, new_touched = set(), set()
+    matcher = difflib.SequenceMatcher(
+        None, [normalize(w) for _, w in old], [normalize(w) for _, w in new], autojunk=False
+    )
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal":
+            old_tags[i1:i2], new_tags[j1:j2] = ["="] * (i2 - i1), ["="] * (j2 - j1)
+            for k, m in zip(range(i1, i2), range(j1, j2), strict=True):
+                if k > 0 and m > 0 and (old[k - 1][0] != old[k][0]) != (new[m - 1][0] != new[m][0]):
+                    old_touched.update((old[k - 1][0], old[k][0]))
+                    new_touched.update((new[m - 1][0], new[m][0]))
+        else:
+            old_touched.update(old[k][0] for k in range(i1, i2))
+            new_touched.update(new[k][0] for k in range(j1, j2))
+            if i1 == i2 and old:
+                old_touched.update((old[max(0, i1 - 1)][0], old[min(len(old) - 1, i1)][0]))
+            if j1 == j2 and new:
+                new_touched.update((new[max(0, j1 - 1)][0], new[min(len(new) - 1, j1)][0]))
+    return (
+        annotated_lines(before, old_tags, old_touched),
+        annotated_lines(after, new_tags, new_touched),
+    )
+
+
+def article_lines(articles: list[CorpusArticle], target: str | None, known: set[str]) -> list[str]:
+    """Alinéas de l'article visé, ou des articles créés quand target vaut None."""
+    keep = (
+        (lambda n: n is not None and number_key(n) == target)
+        if target
+        else (lambda n: n is None or number_key(n) not in known)
+    )
+    return [x for a in articles if not a.get("supprime") and keep(a["numero"]) for x in a["lignes"]]
+
+
+def serialize_amendement(a: dict) -> dict:
+    return {k: a[k] for k in ("uid", "numero", "sort", "article_vise")} | {
+        "dispositif": plain(a["dispositif"])
+    }
+
+
+@app.get("/api/simple/etapes")
+def simple_steps():
+    """Liste des étapes sans calcul sur tout le corpus : l'ouverture de /simple est immédiate."""
+    return [
+        {
+            "id": sid,
+            "titre": s["titre"],
+            "etape": s["etape"],
+            "nb_amendements": len(s["amendements"]),
+            "nb_sous_amendements": sum(bool(a["parent_uid"]) for a in s["amendements"]),
+        }
+        for sid, s in steps().items()
+    ]
+
+
+@app.get("/api/simple/etape")
+def simple_step(step: str):
+    s = step_of(step)
+    by_uid = {a["uid"]: a for a in s["amendements"]}
+    parents = {a["parent_uid"] for a in s["amendements"] if a["parent_uid"]}
+    ordered = sorted(
+        s["amendements"], key=lambda x: (x["sort"] != "Adopté", x["tri_amendement"] or "")
+    )
+    articles = [number_key(a["numero"]) for a in s["entree"]["articles"] if a["numero"] is not None]
+    return {
+        "titre": s["titre"],
+        "entree": s["entree"]["ref"],
+        "articles": list(dict.fromkeys(articles)),
+        "amendements": [
+            {k: x[k] for k in ("uid", "numero", "sort", "article_vise", "parent_uid")}
+            | {
+                "article": targeted_number(x),
+                "parent_numero": by_uid[p]["numero"] if (p := x["parent_uid"]) in by_uid else None,
+                "a_sous_amendements": x["uid"] in parents,
+            }
+            for x in ordered
+        ],
+    }
+
+
+@app.get("/api/simple/projection")
+def simple_projection(version: str, step: str, uid: str):
+    """Texte d'entrée, amendement (et sous-amendement éventuel) et texte prédit, par alinéa."""
+    s = step_of(step)
+    by_uid = {a["uid"]: a for a in s["amendements"]}
+    if uid not in by_uid:
+        raise HTTPException(404, "amendement inconnu")
+    chosen = by_uid[uid]
+    parent = by_uid.get(chosen["parent_uid"] or "")
+    main_am, sub_am = (parent, chosen) if parent else (chosen, None)
+    children = sorted(
+        (a for a in s["amendements"] if a["parent_uid"] == main_am["uid"]),
+        key=lambda x: (x["sort"] != "Adopté", x["tri_amendement"] or ""),
+    )
+    known = {number_key(a["numero"]) for a in s["entree"]["articles"] if a["numero"] is not None}
+    target = targeted_number(main_am)
+    before = article_lines(s["entree"]["articles"], target, known) if target else []
+    after = article_lines(single_prediction(version, step, uid), target, known)
+    entree_lines, predit_lines = compare_lines(before, after)
+    return {
+        "article": target,
+        "article_vise": main_am["article_vise"],
+        "cree": target is None,
+        "supprime": bool(before) and not after,
+        "inchange": [normalize(x) for x in before] == [normalize(x) for x in after],
+        "entree": entree_lines,
+        "predit": predit_lines,
+        "amendement": serialize_amendement(main_am),
+        "sous_amendement": serialize_amendement(sub_am) if sub_am else None,
+        "sous_amendements": [
+            {"uid": c["uid"], "numero": c["numero"], "sort": c["sort"]} for c in children
+        ],
     }
