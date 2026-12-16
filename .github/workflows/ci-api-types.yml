@@ -1,0 +1,62 @@
+# Vérifie que les types du frontend (app/types/api.d.ts) correspondent au schéma de l'API.
+# Se déclenche aussi sur les PR backend : un changement de modèle de réponse ou de version de
+# FastAPI doit être répercuté.
+name: "CI: API types"
+
+on:
+  pull_request:
+    paths:
+      - "backend/api/**"
+      - "frontend/app/types/**"
+      - "frontend/package.json"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/ci-api-types.yml"
+  push:
+    branches: [main]
+    paths:
+      - "backend/api/**"
+      - "frontend/app/types/**"
+      - "frontend/package.json"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/ci-api-types.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api-types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with:
+          enable-cache: true
+          python-version: "3.14"
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: frontend/.nvmrc
+
+      - name: Install Python dependencies
+        run: uv sync --locked
+
+      - name: Regenerate the API types
+        working-directory: frontend
+        run: npm run types:api
+
+      - name: Check they are up to date
+        run: |
+          git diff --exit-code frontend/app/types/api.d.ts || {
+            echo "::error file=frontend/app/types/api.d.ts::API types are out of date: run 'npm run types:api' in frontend/ and commit the result."
+            exit 1
+          }

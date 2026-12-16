@@ -19,6 +19,7 @@
     ]
   },
   "ignorePatterns": [
+    "app/types/api.d.ts",
     ".nuxt",
     ".output",
     "node_modules",
