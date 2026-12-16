@@ -91,15 +91,17 @@ def test_unknown_step_is_404(monkeypatch):
     assert c.get("/api/etape", params={"version": "identity", "step": "x"}).status_code == 404
 
 
+def chien(alinea):
+    return {**alinea, "text": alinea["text"].replace("chat", "chien")}
+
+
 class OnlyAdopted(Identity):
     """Remplace « chat » par « chien » si un amendement adopté le demande."""
 
     def predict(self, entree, amendements):
         if not any(a["sort"] == "Adopté" and "chat" in a["dispositif"] for a in amendements):
             return entree
-        return [
-            {**a, "lignes": [line.replace("chat", "chien") for line in a["lignes"]]} for a in entree
-        ]
+        return [{**a, "alineas": list(map(chien, a["alineas"]))} for a in entree]
 
 
 def test_amendement_alone(monkeypatch):
@@ -136,9 +138,7 @@ def test_versions_production_first_without_regex_v1(monkeypatch):
 
 
 def test_compare_lines_numbers_alineas_and_marks_changes():
-    entree, predit = viewer.compare_lines(
-        ["Fixe.", "Le chat dort."], ["Fixe.", "Le chien dort."]
-    )
+    entree, predit = viewer.compare_lines(["Fixe.", "Le chat dort."], ["Fixe.", "Le chien dort."])
     assert entree[0] == {"numero": 1, "touche": False, "segments": [{"t": "=", "s": "Fixe."}]}
     assert entree[1] == {
         "numero": 2,
@@ -152,18 +152,20 @@ def test_compare_lines_numbers_alineas_and_marks_changes():
     ]
 
 
+def petit(alinea):
+    return {**alinea, "text": alinea["text"].replace("chien", "petit chien")}
+
+
 class SubAndNewFake(OnlyAdopted):
     """Applique aussi un sous-amendement et la création d'un nouvel article."""
 
     def predict(self, entree, amendements):
         articles = super().predict(entree, amendements)
         if any("petit" in a["dispositif"] for a in amendements):
-            articles = [
-                {**a, "lignes": [x.replace("chien", "petit chien") for x in a["lignes"]]}
-                for a in articles
-            ]
+            articles = [{**a, "alineas": list(map(petit, a["alineas"]))} for a in articles]
         if any(a["article_vise"] == "APRÈS ART. PREMIER" for a in amendements):
-            articles = [*articles, {"numero": None, "lignes": ["Article créé."]}]
+            created = {"numero": None, "alineas": [{"id": None, "text": "Article créé."}]}
+            articles = [*articles, created]
         return articles
 
 

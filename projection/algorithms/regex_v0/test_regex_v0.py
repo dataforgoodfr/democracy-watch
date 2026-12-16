@@ -1,4 +1,10 @@
 from projection.algorithms.regex_v0 import RegexV0, adopted, paragraphs, quoted_lines
+from projection.eval.formats import tracked, untracked
+
+
+def predict(amendements):
+    """La prédiction au format du corpus."""
+    return [untracked(a) for a in RegexV0().predict([tracked(a) for a in ENTREE], amendements)]
 
 
 def amendement(article_vise, dispositif, sort="Adopté", **champs):
@@ -40,20 +46,20 @@ def test_adopted_garde_les_adoptes_sans_sous_amendements_ni_identiques():
 
 
 def test_supprimer_cet_article():
-    sortie = RegexV0().predict(ENTREE, [amendement("ART. 2", "<p>Supprimer cet article.</p>")])
+    sortie = predict([amendement("ART. 2", "<p>Supprimer cet article.</p>")])
     assert sortie[1] == {"numero": "2", "lignes": [], "supprime": True}
     assert sortie[0] == ENTREE[0]
 
 
 def test_rediger_ainsi_cet_article_avec_numero_premier():
     dispositif = "<p>Rédiger ainsi cet article :</p><p>« Nouveau texte. »</p>"
-    sortie = RegexV0().predict(ENTREE, [amendement("ART. 1ER", dispositif)])
+    sortie = predict([amendement("ART. 1ER", dispositif)])
     assert sortie[0] == {"numero": "PREMIER", "lignes": ["Nouveau texte."], "supprime": False}
 
 
 def test_article_additionnel():
     dispositif = "<p>Dans un délai de six mois, le Gouvernement remet un rapport.</p>"
-    sortie = RegexV0().predict(ENTREE, [amendement("APRÈS ART. PREMIER", dispositif)])
+    sortie = predict([amendement("APRÈS ART. PREMIER", dispositif)])
     assert [a["numero"] for a in sortie] == ["PREMIER", None, "2"]
     assert sortie[1]["lignes"] == ["Dans un délai de six mois, le Gouvernement remet un rapport."]
 
@@ -64,5 +70,11 @@ def test_ignore_les_autres_formules_et_ne_modifie_pas_l_entree():
         amendement("APRÈS ART. 2", "<p>Compléter l’alinéa 5 par les mots : « fin ».</p>"),
         amendement("ART. 2", "<p>Supprimer cet article.</p>", sort="Rejeté"),
     ]
-    assert RegexV0().predict(ENTREE, amendements) == ENTREE
+    assert predict(amendements) == ENTREE
     assert ENTREE[1] == {"numero": "2", "lignes": ["Texte 2."]}
+
+
+def test_une_reecriture_garde_les_id_dans_l_ordre_et_cree_les_alineas_en_plus():
+    dispositif = "<p>Rédiger ainsi cet article :</p><p>« Un. »</p><p>« Deux. »</p>"
+    sortie = RegexV0().predict([tracked(a) for a in ENTREE], [amendement("ART. 1ER", dispositif)])
+    assert [a["id"] for a in sortie[0]["alineas"]] == [1, None]

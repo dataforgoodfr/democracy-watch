@@ -20,6 +20,42 @@ class CorpusArticle(TypedDict):
     supprime: NotRequired[bool]
 
 
+class Alinea(TypedDict):
+    # Dans l'entrée d'un algorithme, le rang de l'alinéa à partir de 1. Dans sa sortie, l'alinéa
+    # d'entrée dont il vient ; None : alinéa créé. Un alinéa réécrit en plusieurs garde l'id sur
+    # le premier ; plusieurs réécrits en un, l'id du premier.
+    id: int | None
+    text: str
+
+
+class TrackedArticle(TypedDict):
+    """Un article tel que le lit et l'écrit un algorithme : chaque alinéa dit de quel alinéa
+    d'entrée il vient. Le corpus et la sortie officielle n'ont pas d'id : voir tracked."""
+
+    numero: str | None
+    alineas: list[Alinea]
+    supprime: NotRequired[bool]
+
+
+def tracked(article: CorpusArticle) -> TrackedArticle:
+    """L'article d'entrée d'un algorithme : chaque alinéa a pour id son rang. Un article supprimé
+    garde ses alinéas : un amendement peut le rétablir."""
+    alineas: list[Alinea] = [{"id": n, "text": t} for n, t in enumerate(article["lignes"], 1)]
+    result: TrackedArticle = {"numero": article["numero"], "alineas": alineas}
+    if "supprime" in article:
+        result["supprime"] = article["supprime"]
+    return result
+
+
+def untracked(article: TrackedArticle) -> CorpusArticle:
+    """L'article au format du corpus, pour le comparer à la sortie officielle."""
+    lines = [alinea["text"] for alinea in article["alineas"]]
+    result: CorpusArticle = {"numero": article["numero"], "lignes": lines}
+    if "supprime" in article:
+        result["supprime"] = article["supprime"]
+    return result
+
+
 class CorpusText(TypedDict):
     ref: str
     articles: list[CorpusArticle]

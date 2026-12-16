@@ -1,5 +1,5 @@
 from projection.algorithms.base import Algorithm
-from projection.eval.formats import CorpusArticle
+from projection.eval.formats import TrackedArticle
 
 
 class Identity(Algorithm):
@@ -8,5 +8,7 @@ class Identity(Algorithm):
 
     name = "identity"
 
-    def predict(self, entree: list[CorpusArticle], amendements: list[dict]) -> list[CorpusArticle]:
+    def predict(
+        self, entree: list[TrackedArticle], amendements: list[dict]
+    ) -> list[TrackedArticle]:
         return entree

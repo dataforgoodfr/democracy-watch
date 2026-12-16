@@ -17,7 +17,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 
 from projection.algorithms import PRODUCTION, all_algorithms
-from projection.eval.formats import CorpusArticle, Step
+from projection.eval.formats import CorpusArticle, Step, tracked, untracked
 from projection.eval.metrics import Words, summarize
 from projection.eval.metrics.scoring import NEW, pair_new, score_step, text_of, texts_by_number
 from projection.eval.metrics.text import normalize, number_key
@@ -49,12 +49,18 @@ def step_of(step_id: str) -> Step:
     return steps()[step_id]
 
 
+def run(algorithm: str, step: Step, amendements: list[dict]) -> list[CorpusArticle]:
+    """La prédiction de l'algorithme, au format du corpus pour la comparer à la sortie."""
+    entree = [tracked(a) for a in step["entree"]["articles"]]
+    return [untracked(a) for a in algorithms()[algorithm].predict(entree, amendements)]
+
+
 @cache
 def prediction(algorithm: str, step_id: str) -> list[CorpusArticle]:
     if algorithm not in algorithms():
         raise HTTPException(404, f"algorithme inconnu : {algorithm}")
     step = step_of(step_id)
-    return algorithms()[algorithm].predict(step["entree"]["articles"], step["amendements"])
+    return run(algorithm, step, step["amendements"])
 
 
 @cache
@@ -70,7 +76,7 @@ def single_prediction(algorithm: str, step_id: str, uid: str) -> list[CorpusArti
         raise HTTPException(404, "amendement inconnu")
     parent = by_uid.get(by_uid[uid]["parent_uid"] or "")
     chosen = [{**a, "sort": "Adopté"} for a in (parent, by_uid[uid]) if a is not None]
-    return algorithms()[algorithm].predict(step["entree"]["articles"], chosen)
+    return run(algorithm, step, chosen)
 
 
 def paired_articles(step: Step, predicted_articles: list[CorpusArticle]) -> dict[str, dict]:

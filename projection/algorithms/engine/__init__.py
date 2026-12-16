@@ -12,10 +12,10 @@ article, il est appliqué dans sa rédaction d'origine, donc sans les sous-amend
 """
 
 from projection.algorithms.base import Algorithm, Change, Preview
-from projection.algorithms.engine.domain import Amendment, Article, Patch
+from projection.algorithms.engine.domain import SELF, Amendment, Article, Patch
 from projection.algorithms.engine.reading import lines_of
 from projection.algorithms.engine.usecases import preview, replay
-from projection.eval.formats import CorpusArticle
+from projection.eval.formats import Alinea, TrackedArticle
 
 
 def to_amendment(data: dict) -> Amendment:
@@ -29,15 +29,29 @@ def to_amendment(data: dict) -> Amendment:
     )
 
 
-def render(article: CorpusArticle, projected: Article | None) -> CorpusArticle:
+def inserted(patch: Patch) -> list[Alinea]:
+    return [{"id": None, "text": row.after} for row in patch.rows if row.after]
+
+
+def texts(article: TrackedArticle) -> list[str]:
+    return [a["text"] for a in article["alineas"]]
+
+
+def render(article: TrackedArticle, projected: Article | None) -> TrackedArticle:
     if projected is None:
         return article
 
-    lines = [line.text for line in projected if line.text]
-    if lines == article["lignes"]:
+    # Une ligne d'origine garde son id. Une ligne insérée n'en a pas, même quand elle réécrit un
+    # alinéa : pour le moteur, ce n'est plus un alinéa d'origine (voir actions.ReplaceLines).
+    alineas: list[Alinea] = [
+        {"id": line.slot[0] if line.slot[1] == SELF else None, "text": line.text}
+        for line in projected
+        if line.text
+    ]
+    if [a["text"] for a in alineas] == texts(article):
         return article
 
-    return {"numero": article["numero"], "lignes": lines, "supprime": not lines}
+    return {"numero": article["numero"], "alineas": alineas, "supprime": not alineas}
 
 
 def to_changes(patch: Patch) -> tuple[Change, ...]:
@@ -60,12 +74,14 @@ class Engine(Algorithm):
 
     name = "engine"
 
-    def predict(self, entree: list[CorpusArticle], amendements: list[dict]) -> list[CorpusArticle]:
-        texts = {a["numero"]: a["lignes"] for a in entree if a["numero"]}
-        projection = replay(texts, map(to_amendment, amendements))
+    def predict(
+        self, entree: list[TrackedArticle], amendements: list[dict]
+    ) -> list[TrackedArticle]:
+        lines = {a["numero"]: texts(a) for a in entree if a["numero"]}
+        projection = replay(lines, map(to_amendment, amendements))
 
-        created: list[CorpusArticle] = [
-            {"numero": None, "lignes": [r.after for r in p.rows if r.after], "supprime": False}
+        created: list[TrackedArticle] = [
+            {"numero": None, "alineas": inserted(p), "supprime": False}
             for p in projection.patches
             if p.article is None and p.rows
         ]
@@ -73,10 +89,10 @@ class Engine(Algorithm):
         return [render(a, projection.articles.get(a["numero"] or "")) for a in entree] + created
 
     def preview(
-        self, entree: list[CorpusArticle], amendement: dict, parent: dict | None = None
+        self, entree: list[TrackedArticle], amendement: dict, parent: dict | None = None
     ) -> Preview:
         """Le patch du moteur : ses modifications, ou pourquoi il refuse. Un sous-amendement est
         refusé (sous_amendement) : le moteur ne sait pas encore l'appliquer seul."""
-        texts = {a["numero"]: [] if a.get("supprime") else a["lignes"] for a in entree if a["numero"]}
-        patch = preview(texts, to_amendment(amendement))
+        lines = {a["numero"]: [] if a.get("supprime") else texts(a) for a in entree if a["numero"]}
+        patch = preview(lines, to_amendment(amendement))
         return Preview(to_changes(patch), patch.reason, patch.instruction or None)
