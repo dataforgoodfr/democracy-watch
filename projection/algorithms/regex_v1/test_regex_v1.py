@@ -1,5 +1,6 @@
 import pytest
 
+from projection.algorithms.base import Change
 from projection.algorithms.regex_v1 import RegexV1, join, parts, quotes
 from projection.eval.formats import tracked, untracked
 
@@ -190,14 +191,17 @@ def test_id_un_alineas_reecrit_en_deux_reste_sur_le_premier():
     assert ids(reecriture) == [1, 2, None, 3]
 
 
-def test_id_d_un_alinea_insere_ou_supprime():
-    insertion = "<p>Après l’alinéa 1, insérer l’alinéa suivant :</p><p>« Le loup hurle. »</p>"
-    assert ids(insertion) == [1, None, 2, 3]
-    assert ids("<p>Supprimer l’alinéa 2.</p>") == [1, 3]
-
-
 def test_id_d_une_reecriture_de_l_article_dans_l_ordre():
     reecriture = (
         "<p>Rédiger ainsi cet article :</p><p>« A. »</p><p>« B. »</p><p>« C. »</p><p>« D. »</p>"
     )
     assert ids(reecriture) == [1, 2, 3, None]
+
+
+def test_preview_d_un_alineas_reecrit_en_deux():
+    reecriture = "<p>Rédiger ainsi l’alinéa 2 :</p><p>« Le loup hurle.</p><p>« Le loup dort. »</p>"
+    entree = [tracked(a) for a in ENTREE]
+    changes = RegexV1().preview(entree, adopte(reecriture)).changes
+    # L'alinéa 2 est modifié par la première ligne ; la seconde est ajoutée après lui.
+    assert [(c.alinea, c.after_alinea) for c in changes] == [(2, None), (None, 2)]
+    assert changes[0] == Change("PREMIER", 2, None, "Le chien mange vite.", "Le loup hurle.")

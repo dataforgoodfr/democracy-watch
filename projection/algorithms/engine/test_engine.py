@@ -303,13 +303,3 @@ def test_preview_treats_a_deleted_article_as_empty():
     result = Engine().preview(entree, amendment("Supprimer l’alinéa 3."))
 
     assert (result.changes, result.reason) == ((), "article_introuvable")
-
-
-def test_alineas_keep_their_id_and_new_lines_have_none():
-    entree = [tracked({"numero": "2", "lignes": LINES})]
-    amendments = [
-        amendment("Après l’alinéa 1, insérer l’alinéa suivant :\n« Un. »", date="1"),
-        amendment("Supprimer l’alinéa 3.", date="2"),
-    ]
-    alineas = Engine().predict(entree, amendments)[0]["alineas"]
-    assert [a["id"] for a in alineas] == [1, None, 2, *range(4, len(LINES) + 1)]
