@@ -91,15 +91,17 @@ def test_unknown_step_is_404(monkeypatch):
     assert c.get("/api/etape", params={"version": "identity", "step": "x"}).status_code == 404
 
 
+def chien(alinea):
+    return {**alinea, "text": alinea["text"].replace("chat", "chien")}
+
+
 class OnlyAdopted(Identity):
     """Remplace « chat » par « chien » si un amendement adopté le demande."""
 
     def predict(self, entree, amendements):
         if not any(a["sort"] == "Adopté" and "chat" in a["dispositif"] for a in amendements):
             return entree
-        return [
-            {**a, "lignes": [line.replace("chat", "chien") for line in a["lignes"]]} for a in entree
-        ]
+        return [{**a, "alineas": list(map(chien, a["alineas"]))} for a in entree]
 
 
 def test_amendement_alone(monkeypatch):

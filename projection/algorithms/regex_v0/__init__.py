@@ -14,7 +14,7 @@ import html
 import re
 
 from projection.algorithms.base import Algorithm
-from projection.eval.formats import CorpusArticle
+from projection.eval.formats import Alinea, TrackedArticle
 from projection.eval.metrics.text import number_key
 
 DELETE = re.compile(r"^supprimer cet article\.?$", re.IGNORECASE)
@@ -49,6 +49,18 @@ def quoted_lines(lines: list[str]) -> list[str]:
     return [line for line in lines if line]
 
 
+def rewritten(old: list[Alinea], lines: list[str]) -> list[Alinea]:
+    """Les alinéas qui remplacent `old` : dans l'ordre, chacun prend l'id de l'alinéa remplacé de
+    même rang ; ceux en plus sont créés."""
+    ids = [a["id"] for a in old]
+    return [{"id": ids[n] if n < len(ids) else None, "text": t} for n, t in enumerate(lines)]
+
+
+def new_article(lines: list[str]) -> TrackedArticle:
+    """Un article additionnel : numéro fixé à l'adoption, alinéas tous créés."""
+    return {"numero": None, "alineas": [{"id": None, "text": line} for line in lines]}
+
+
 def adopted(amendements: list[dict]) -> list[dict]:
     """Les amendements adoptés, sans les sous-amendements ni les doublons d'une série
     d'identiques, dans l'ordre d'examen."""
@@ -69,10 +81,12 @@ class RegexV0(Algorithm):
 
     name = "regex_v0"
 
-    def predict(self, entree: list[CorpusArticle], amendements: list[dict]) -> list[CorpusArticle]:
-        articles: list[CorpusArticle] = [a.copy() for a in entree]
+    def predict(
+        self, entree: list[TrackedArticle], amendements: list[dict]
+    ) -> list[TrackedArticle]:
+        articles: list[TrackedArticle] = [a.copy() for a in entree]
         by_number = {number_key(a["numero"]): a for a in articles if a["numero"]}
-        created: dict[str, list[CorpusArticle]] = {}  # article voisin → articles additionnels
+        created: dict[str, list[TrackedArticle]] = {}  # article voisin → articles additionnels
 
         for amendement in adopted(amendements):
             vise = " ".join((amendement.get("article_vise") or "").split())
@@ -82,7 +96,7 @@ class RegexV0(Algorithm):
             if vise.startswith(("APRÈS ART. ", "AVANT ART. ")):
                 if not NOT_AN_ARTICLE.search(lines[0]):
                     neighbour = number_key(vise.split("ART. ", 1)[1])
-                    created.setdefault(neighbour, []).append({"numero": None, "lignes": lines})
+                    created.setdefault(neighbour, []).append(new_article(lines))
                 continue
             if not vise.startswith("ART. "):
                 continue
@@ -90,13 +104,14 @@ class RegexV0(Algorithm):
             if article is None:
                 continue
             if DELETE.match(lines[0]) and len(lines) == 1:
-                article["lignes"], article["supprime"] = [], True
+                article["alineas"], article["supprime"] = [], True
             elif REWRITE.match(lines[0]) and len(lines) > 1:
-                article["lignes"], article["supprime"] = quoted_lines(lines[1:]), False
+                new = rewritten(article["alineas"], quoted_lines(lines[1:]))
+                article["alineas"], article["supprime"] = new, False
 
         # Les articles additionnels suivent l'article qu'ils visent ; l'ordre ne compte pas pour
         # l'évaluation, qui les apparie par leur contenu.
-        result: list[CorpusArticle] = []
+        result: list[TrackedArticle] = []
         for article in articles:
             result.append(article)
             if article["numero"]:

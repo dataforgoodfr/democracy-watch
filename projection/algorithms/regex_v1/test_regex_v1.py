@@ -1,11 +1,17 @@
 import pytest
 
 from projection.algorithms.regex_v1 import RegexV1, join, parts, quotes
+from projection.eval.formats import tracked, untracked
 
 ENTREE = [
     {"numero": "PREMIER", "lignes": ["Le chat dort.", "Le chien mange vite.", "Le lapin court."]},
     {"numero": "2", "lignes": ["Texte 2."]},
 ]
+
+
+def predict(amendements):
+    """La prédiction au format du corpus."""
+    return [untracked(a) for a in RegexV1().predict([tracked(a) for a in ENTREE], amendements)]
 
 
 def adopte(dispositif, article_vise="ART. PREMIER", tri="a"):
@@ -21,7 +27,7 @@ def adopte(dispositif, article_vise="ART. PREMIER", tri="a"):
 
 def premier(*dispositifs):
     amendements = [adopte(d, tri=str(i)) for i, d in enumerate(dispositifs)]
-    return RegexV1().predict(ENTREE, amendements)[0]["lignes"]
+    return predict(amendements)[0]["lignes"]
 
 
 def test_quotes_garde_les_citations_imbriquees():
@@ -97,9 +103,7 @@ def test_amendement_en_plusieurs_parties_et_meme_alinea():
 
 
 def test_partie_non_reconnue_ignoree_et_article_inchange():
-    sortie = RegexV1().predict(
-        ENTREE, [adopte("<p>À l’alinéa 2, supprimer le mot : « absent ».</p>")]
-    )
+    sortie = predict([adopte("<p>À l’alinéa 2, supprimer le mot : « absent ».</p>")])
     assert sortie == ENTREE
 
 
@@ -108,7 +112,7 @@ def test_v0_toujours_couvert():
         adopte("<p>Supprimer cet article.</p>", "ART. 2"),
         adopte("<p>Le Gouvernement remet un rapport.</p>", "APRÈS ART. 2"),
     ]
-    sortie = RegexV1().predict(ENTREE, amendements)
+    sortie = predict(amendements)
     assert sortie[1] == {"numero": "2", "lignes": [], "supprime": True}
     assert sortie[2] == {"numero": None, "lignes": ["Le Gouvernement remet un rapport."]}
 
@@ -126,7 +130,7 @@ def test_v0_toujours_couvert():
 )
 def test_division_n_est_pas_un_article(dispositif):
     amendements = [adopte(f"<p>{dispositif}</p>", "AVANT ART. 2")]
-    assert len(RegexV1().predict(ENTREE, amendements)) == len(ENTREE)
+    assert len(predict(amendements)) == len(ENTREE)
 
 
 @pytest.mark.parametrize(
@@ -138,7 +142,7 @@ def test_division_n_est_pas_un_article(dispositif):
 )
 def test_article_qui_cite_une_division_est_cree(dispositif):
     amendements = [adopte(f"<p>{dispositif}</p>", "APRÈS ART. 2")]
-    assert len(RegexV1().predict(ENTREE, amendements)) == len(ENTREE) + 1
+    assert len(predict(amendements)) == len(ENTREE) + 1
 
 
 def test_doublon_non_lie_applique_une_seule_fois():
@@ -152,7 +156,7 @@ def test_sous_amendement_adopte_modifie_son_parent():
     parent["uid"] = "P"
     sous = adopte("<p>À l’alinéa 1, substituer au mot : « « loup » » le mot : « « renard » ».</p>")
     sous |= {"uid": "S", "parent_uid": "P", "tri": "b"}
-    sortie = RegexV1().predict(ENTREE, [parent, sous])
+    sortie = predict([parent, sous])
     assert sortie[0]["lignes"][1] == "Le renard mange vite."
 
 
@@ -168,4 +172,32 @@ def test_completer_cet_amendement():
 
 
 def premier_avec(amendements):
-    return RegexV1().predict(ENTREE, amendements)[0]["lignes"]
+    return predict(amendements)[0]["lignes"]
+
+
+def ids(*dispositifs):
+    """Les id des alinéas prédits pour l'article PREMIER."""
+    amendements = [adopte(d, tri=str(i)) for i, d in enumerate(dispositifs)]
+    return [
+        a["id"] for a in RegexV1().predict([tracked(a) for a in ENTREE], amendements)[0]["alineas"]
+    ]
+
+
+def test_id_un_alineas_reecrit_en_deux_reste_sur_le_premier():
+    reecriture = (
+        "<p>Rédiger ainsi l’alinéa 2 :</p><p>« Le loup hurle. »</p><p>« Le loup dort. »</p>"
+    )
+    assert ids(reecriture) == [1, 2, None, 3]
+
+
+def test_id_d_un_alinea_insere_ou_supprime():
+    insertion = "<p>Après l’alinéa 1, insérer l’alinéa suivant :</p><p>« Le loup hurle. »</p>"
+    assert ids(insertion) == [1, None, 2, 3]
+    assert ids("<p>Supprimer l’alinéa 2.</p>") == [1, 3]
+
+
+def test_id_d_une_reecriture_de_l_article_dans_l_ordre():
+    reecriture = (
+        "<p>Rédiger ainsi cet article :</p><p>« A. »</p><p>« B. »</p><p>« C. »</p><p>« D. »</p>"
+    )
+    assert ids(reecriture) == [1, 2, 3, None]

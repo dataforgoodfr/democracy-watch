@@ -30,10 +30,11 @@ from projection.algorithms.regex_v0 import (
     NOT_AN_ARTICLE,
     REWRITE,
     adopted,
+    new_article,
     paragraphs,
     quoted_lines,
 )
-from projection.eval.formats import CorpusArticle
+from projection.eval.formats import Alinea, TrackedArticle
 from projection.eval.metrics.text import number_key
 
 # Espaces insécables et fines ramenées à l'espace, apostrophes typographiques à « ' ».
@@ -104,20 +105,36 @@ class Slot:
     text: str | None
     before: list[str] = field(default_factory=list)
     after: list[str] = field(default_factory=list)
+    id: int | None = None  # l'id de l'alinéa d'entrée ; les alinéas insérés autour n'en ont pas
+    heir: int | None = None  # alinéa réécrit : la ligne de `before` qui reprend son id
 
     def lines(self) -> list[str]:
-        return [*self.before, *([self.text] if self.text is not None else []), *self.after]
+        return [a["text"] for a in self.alineas()]
+
+    def alineas(self) -> list[Alinea]:
+        before = inserted(self.before)
+        if self.text is None and self.heir is not None and self.heir < len(before):
+            before[self.heir]["id"] = self.id
+        own: list[Alinea] = [{"id": self.id, "text": self.text}] if self.text is not None else []
+        return [*before, *own, *inserted(self.after)]
+
+
+def inserted(lines: list[str]) -> list[Alinea]:
+    return [{"id": None, "text": line} for line in lines]
 
 
 class Article:
     """Un article en cours d'amendement."""
 
-    def __init__(self, lines: list[str]):
-        self.slots = [Slot(clean(line)) for line in lines]
+    def __init__(self, alineas: list[Alinea]):
+        self.slots = [Slot(clean(a["text"]), id=a["id"]) for a in alineas]
         self.deleted = False
 
     def lines(self) -> list[str]:
         return [line for slot in self.slots for line in slot.lines()]
+
+    def alineas(self) -> list[Alinea]:
+        return [alinea for slot in self.slots for alinea in slot.alineas()]
 
     def slot(self, number: int) -> Slot | None:
         return self.slots[number - 1] if 0 < number <= len(self.slots) else None
@@ -262,7 +279,10 @@ def apply_part(article: Article, part: str, previous: int | None) -> int | None:
         if slots:
             for slot in slots:
                 slot.text = None
-            slots[0].before.extend(new_lines(part))
+            # La première ligne de la nouvelle rédaction reprend l'id du premier alinéa réécrit.
+            if lines := new_lines(part):
+                slots[0].heir = len(slots[0].before)
+                slots[0].before.extend(lines)
     elif re.match(r"supprimer (l'alinéa|les alinéas)", instruction) and first:
         for slot in article.range(first, last):
             slot.text = None
@@ -295,7 +315,7 @@ def dispositifs(amendements: list[dict]) -> dict[str, list[str]]:
         parent = result.get(sub["parent_uid"])
         if not parent:
             continue
-        amended = Article(parent)
+        amended = Article(inserted(parent))
         lines = [line.replace("cet amendement", "cet article") for line in dispositif(sub)]
         apply_parts(amended, lines)
         result[sub["parent_uid"]] = amended.lines()
@@ -308,29 +328,32 @@ def apply_amendment(article: Article, lines: list[str]) -> None:
     if DELETE.match(lines[0]) and len(lines) == 1:
         article.slots, article.deleted = [], True
     elif REWRITE.match(lines[0]) and len(lines) > 1:
-        article.slots = [Slot(line) for line in cited_lines(lines[1:])]
+        # Dans l'ordre, chaque nouvel alinéa prend l'id de l'alinéa de même rang.
+        ids = [slot.id for slot in article.slots]
+        new = cited_lines(lines[1:])
+        article.slots = [Slot(t, id=ids[n] if n < len(ids) else None) for n, t in enumerate(new)]
         article.deleted = False
     else:
         apply_parts(article, lines)
 
 
-def render(original: CorpusArticle, article: Article) -> CorpusArticle:
+def render(original: TrackedArticle, article: Article) -> TrackedArticle:
     """L'article de sortie : supprimé, l'original s'il est inchangé, ou ses nouveaux alinéas."""
     if article.deleted:
-        return {"numero": original["numero"], "lignes": [], "supprime": True}
-    if article.lines() == [clean(line) for line in original["lignes"]]:
+        return {"numero": original["numero"], "alineas": [], "supprime": True}
+    if article.lines() == [clean(a["text"]) for a in original["alineas"]]:
         return original
-    return {"numero": original["numero"], "lignes": article.lines(), "supprime": False}
+    return {"numero": original["numero"], "alineas": article.alineas(), "supprime": False}
 
 
 def assemble(
-    entree: list[CorpusArticle],
+    entree: list[TrackedArticle],
     articles: dict[str, Article],
-    created: dict[str, list[CorpusArticle]],
-) -> list[CorpusArticle]:
+    created: dict[str, list[TrackedArticle]],
+) -> list[TrackedArticle]:
     """Les articles dans l'ordre d'entrée, chaque article additionnel après son voisin, ceux sans
     voisin à la fin."""
-    result: list[CorpusArticle] = []
+    result: list[TrackedArticle] = []
     for original in entree:
         number = number_key(original["numero"]) if original["numero"] else None
         article = articles.get(number) if number else None
@@ -349,9 +372,11 @@ class RegexV1(Algorithm):
 
     name = "regex_v1"
 
-    def predict(self, entree: list[CorpusArticle], amendements: list[dict]) -> list[CorpusArticle]:
-        articles = {number_key(a["numero"]): Article(a["lignes"]) for a in entree if a["numero"]}
-        created: dict[str, list[CorpusArticle]] = {}  # article voisin → articles additionnels
+    def predict(
+        self, entree: list[TrackedArticle], amendements: list[dict]
+    ) -> list[TrackedArticle]:
+        articles = {number_key(a["numero"]): Article(a["alineas"]) for a in entree if a["numero"]}
+        created: dict[str, list[TrackedArticle]] = {}  # article voisin → articles additionnels
 
         texts = dispositifs(amendements)
         applied: set[tuple[str, tuple[str, ...]]] = set()  # (cible, dispositif) déjà appliqués
@@ -365,7 +390,7 @@ class RegexV1(Algorithm):
                 head = lines[0]
                 if not NOT_AN_ARTICLE.search(head.replace("'", "’")) and not DIVISION.match(head):
                     neighbour = number_key(vise.split("ART. ", 1)[1])
-                    created.setdefault(neighbour, []).append({"numero": None, "lignes": lines})
+                    created.setdefault(neighbour, []).append(new_article(lines))
             elif vise.startswith("ART. ") and (
                 article := articles.get(number_key(vise.removeprefix("ART. ")))
             ):

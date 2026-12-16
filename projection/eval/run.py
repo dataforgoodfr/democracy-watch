@@ -19,7 +19,7 @@ from pathlib import Path
 
 from projection.algorithms import PRODUCTION, Algorithm, all_algorithms
 from projection.eval import corpus
-from projection.eval.formats import Step, SubsetSummary
+from projection.eval.formats import Step, SubsetSummary, tracked, untracked
 from projection.eval.metrics import score_step, summarize
 
 # Colonnes du tableau : titre → (métrique, score). Le JSON contient tous les scores.
@@ -72,8 +72,9 @@ def load_steps(split: str) -> list[Step]:
 def evaluate(algorithm: Algorithm, steps: list[Step]) -> dict[str, SubsetSummary]:
     rows = []
     for step in steps:
-        prediction = algorithm.predict(step["entree"]["articles"], step["amendements"])
-        rows += score_step(step, prediction)
+        entree = [tracked(a) for a in step["entree"]["articles"]]
+        prediction = algorithm.predict(entree, step["amendements"])
+        rows += score_step(step, [untracked(a) for a in prediction])
     return summarize(rows)
 
 

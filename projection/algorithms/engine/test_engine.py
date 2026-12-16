@@ -2,6 +2,7 @@ import pytest
 
 from projection.algorithms.base import Change, Preview
 from projection.algorithms.engine import Engine
+from projection.eval.formats import tracked, untracked
 
 LINES = ["Le maire agit. Il rend compte au conseil.", "Le délai est de deux mois.", "Fin."]
 FIRST, SECOND, LAST = LINES
@@ -19,9 +20,14 @@ def amendment(body, label="ART. 2", date=None, sort="Adopté", parent_uid=None, 
     }
 
 
+def predict(entree, amendments):
+    """La prédiction au format du corpus."""
+    return [untracked(a) for a in Engine().predict([tracked(a) for a in entree], amendments)]
+
+
 def project(*bodies, lines=LINES):
     amendments = [amendment(body) if isinstance(body, str) else body for body in bodies]
-    return Engine().predict([{"numero": "2", "lignes": list(lines)}], amendments)[0]["lignes"]
+    return predict([{"numero": "2", "lignes": list(lines)}], amendments)[0]["lignes"]
 
 
 @pytest.mark.parametrize(
@@ -180,7 +186,7 @@ def test_new_articles_are_created_once_and_never_from_an_instruction():
         amendment("Supprimer l’alinéa 4.", label="AVANT ART. 2"),
         amendment("Supprimer cet article.", label="ART. 3"),
     ]
-    assert Engine().predict(entree, amendments) == [
+    assert predict(entree, amendments) == [
         *entree,
         {"numero": None, "lignes": ["Un article de plus."], "supprime": False},
     ]
@@ -254,16 +260,16 @@ def test_subamended_words_are_left_aside_but_not_blocks():
     ],
 )
 def test_instructions_do_not_create_articles(body):
-    assert len(Engine().predict([], [amendment(body, label="APRÈS ART. 2")])) == 0
+    assert len(predict([], [amendment(body, label="APRÈS ART. 2")])) == 0
 
 
 def test_article_about_a_code_chapter_is_created():
     body = "Au chapitre III du code, il est inséré un article."
-    assert len(Engine().predict([], [amendment(body, label="APRÈS ART. 2")])) == 1
+    assert len(predict([], [amendment(body, label="APRÈS ART. 2")])) == 1
 
 
 def preview(body, **fields):
-    return Engine().preview([{"numero": "2", "lignes": LINES}], amendment(body, **fields))
+    return Engine().preview([tracked({"numero": "2", "lignes": LINES})], amendment(body, **fields))
 
 
 def test_preview_gives_the_changed_alineas():
@@ -293,7 +299,17 @@ def test_preview_says_why_nothing_changes():
 
 
 def test_preview_treats_a_deleted_article_as_empty():
-    entree = [{"numero": "2", "lignes": LINES, "supprime": True}]
+    entree = [tracked({"numero": "2", "lignes": LINES, "supprime": True})]
     result = Engine().preview(entree, amendment("Supprimer l’alinéa 3."))
 
     assert (result.changes, result.reason) == ((), "article_introuvable")
+
+
+def test_alineas_keep_their_id_and_new_lines_have_none():
+    entree = [tracked({"numero": "2", "lignes": LINES})]
+    amendments = [
+        amendment("Après l’alinéa 1, insérer l’alinéa suivant :\n« Un. »", date="1"),
+        amendment("Supprimer l’alinéa 3.", date="2"),
+    ]
+    alineas = Engine().predict(entree, amendments)[0]["alineas"]
+    assert [a["id"] for a in alineas] == [1, None, 2, *range(4, len(LINES) + 1)]
