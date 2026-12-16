@@ -88,5 +88,18 @@ def test_an_added_alinea_is_not_mistaken_for_the_one_it_precedes():
     )
 
 
+def test_a_rewritten_alinea_is_paired_with_the_closest_one_not_the_first_close_enough():
+    entree: list[CorpusArticle] = [{"numero": "2", "lignes": ["Le maire décide."]}]
+    # « Le préfet contrôle. » passe le seuil (0,51) mais « Le maire décide seul. » est plus proche.
+    sortie: list[CorpusArticle] = [
+        {"numero": "2", "lignes": ["Le préfet contrôle.", "Le maire décide seul."]}
+    ]
+
+    assert Fixed(sortie).preview(entree, {"uid": "A1"}).changes == (
+        Change("2", None, 0, None, "Le préfet contrôle."),
+        Change("2", 1, None, "Le maire décide.", "Le maire décide seul."),
+    )
+
+
 def test_an_article_missing_from_the_output_is_removed():
     assert [c.alinea for c in preview([]).changes] == [1, 2, 3]
