@@ -45,9 +45,6 @@ La cible lit les Secrets du namespace (`ducklake-lecture` pour Postgres, `s3` po
 écrit `.env.lecture` (ignoré par git, mode 600). Elle n'affiche aucune valeur et ne touche pas au
 `.env`.
 
-Le Secret `ducklake-lecture` et le rôle `ducklake_lecture` n'existent pas encore (à créer par
-l'équipe plateforme) : en attendant, la commande échoue, le dit et n'écrit rien.
-
 > [!WARNING]
 > La clé du Secret `s3` permet aussi d'écrire et de supprimer dans le bucket. Ne partagez pas
 > `.env.lecture` et supprimez-le quand vous n'en avez plus besoin.

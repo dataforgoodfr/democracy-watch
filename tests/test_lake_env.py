@@ -73,7 +73,7 @@ def test_missing_read_account_writes_nothing(kubectl, tmp_path, capsys):
     assert lake_env.main(target) == 1
 
     assert not target.exists()
-    assert "équipe plateforme" in capsys.readouterr().err
+    assert "Vaultwarden" in capsys.readouterr().err
 
 
 def test_failure_keeps_previous_file(kubectl, tmp_path):

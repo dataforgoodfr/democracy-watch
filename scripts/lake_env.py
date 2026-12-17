@@ -42,8 +42,8 @@ def read_secret(name, key):
             message = f"Secret {name} introuvable dans {NAMESPACE}"
             if name == PG_ACCOUNT:
                 message += (
-                    " : le compte en lecture seule (rôle ducklake_lecture) n'est pas encore créé, "
-                    "à demander à l'équipe plateforme"
+                    " : il est copié depuis une note Vaultwarden de la collection Dev du projet, "
+                    "à signaler à un Admin du projet"
                 )
             raise LakeEnvError(message)
         raise LakeEnvError(f"kubectl a échoué sur le Secret {name} : {error}")
