@@ -2,7 +2,7 @@
 
 from fastapi.testclient import TestClient
 
-from democracy_watch.api import app
+from backend.api.app.api import app
 
 
 def test_health_repond_ok():
