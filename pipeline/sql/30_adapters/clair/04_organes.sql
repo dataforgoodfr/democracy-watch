@@ -1,0 +1,159 @@
+-- =====================================================================
+-- 4. ORGANES
+-- =====================================================================
+
+-- Type d'organe de clair (mandats.type_organe) vers codeType AN : les
+-- mandats du Sénat de clair portent des codes inventés.
+CREATE TEMP MACRO code_type_organe(c) AS CASE C
+  WHEN 'COMMISSION' THEN 'COMSENAT' WHEN 'DELEGATION/OFFICE' THEN 'DELEGSENAT' WHEN 'INTERNE' THEN 'BUREAU'
+  ELSE C END;
+
+-- Type de clair (commissions.type) vers code AN, quand aucun mandat ne le donne.
+CREATE TEMP TABLE TYPE_COMMISSION (CHAMBRE VARCHAR, COMMISSION_TYPE VARCHAR, CODE VARCHAR);
+INSERT INTO TYPE_COMMISSION VALUES
+  ('assemblee', 'groupe_amitie', 'GA'), ('assemblee', 'groupe_etudes', 'GE')
+  , ('assemblee', 'mission_info', 'MISINFO'), ('assemblee', 'mixte_paritaire', 'CMP')
+  , ('assemblee', 'enquete', 'CNPE'), ('assemblee', 'delegation', 'DELEG')
+  , ('assemblee', 'speciale', 'CNPS'), ('assemblee', 'autre', 'COMNL')
+  , ('assemblee', 'permanente', 'COMPER'), ('assemblee', 'office', 'OFFPAR')
+  , ('assemblee', 'assemblee_internationale', 'API'), ('assemblee', 'hemicycle', 'ASSEMBLEE')
+  , ('senat', 'speciale', 'COMSPSENAT'), ('senat', 'delegation', 'DELEGSENAT')
+  , ('senat', 'permanente', 'COMSENAT'), ('senat', 'hemicycle', 'SENAT');
+
+-- Univers des organes : commissions de clair, groupes politiques, puis
+-- organes cités par les seuls mandats. Type : celui des mandats (code AN),
+-- sinon la correspondance ci-dessus. Un code hors type_organe arrête le
+-- chargement (conversion refusée à l'insertion).
+CREATE TEMP TABLE ORG AS
+WITH TYPE_MANDATS AS (
+  SELECT
+uid_organe(MDT_SRC.ORGANE_REF) AS CODE_ORGANE
+, code_type_organe(mode(MDT_SRC.TYPE_ORGANE)) AS CODE
+, mode(MDT_SRC.INSTITUTION) AS INSTITUTION
+         , mode(PARL.CHAMBRE) AS CHAMBRE_MEMBRES
+  FROM SRC_MANDATS AS MDT_SRC INNER JOIN SRC_PARLEMENTAIRES AS PARL
+ON MDT_SRC.PARLEMENTAIRE_ID = PARL.ID
+  WHERE MDT_SRC.ORGANE_REF IS NOT NULL
+GROUP BY 1
+)
+
+, U AS (
+  SELECT
+uid_organe(COM.ORGANE_REF) AS CODE_ORGANE
+, coalesce(TYPE_M.CODE, TYPE_COM.CODE) AS ORGANE_TYPE
+, COM.CHAMBRE
+         , vide_null(COM.NOM) AS NOM
+, vide_null(COM.NOM_COURT) AS NOM_COURT
+         , CAST(COM.DATE_DEBUT AS DATE) AS DATE_DEBUT
+, CAST(COM.DATE_FIN AS DATE) AS DATE_FIN
+         , COM.CREATED_AT
+, COM.UPDATED_AT
+, md5(CAST(COM AS VARCHAR)) AS SOURCE_HASH  -- hash de la ligne entière -- noqa: RF02
+  FROM SRC_COMMISSIONS AS COM
+  LEFT JOIN TYPE_MANDATS AS TYPE_M
+ON TYPE_M.CODE_ORGANE = uid_organe(COM.ORGANE_REF)
+  LEFT JOIN TYPE_COMMISSION AS TYPE_COM
+ON COM.CHAMBRE = TYPE_COM.CHAMBRE AND COM.COMMISSION_TYPE = TYPE_COM.COMMISSION_TYPE
+  UNION ALL
+  SELECT
+GRP.SOURCE_ID
+, CASE GRP.CHAMBRE WHEN 'senat' THEN 'GROUPESENAT' ELSE 'GP' END AS ORGANE_TYPE
+, GRP.CHAMBRE
+         , vide_null(coalesce(GRP.NOM_COMPLET, GRP.NOM)) AS NOM
+, vide_null(GRP.NOM) AS NOM_COURT
+         , NULL AS DATE_DEBUT
+, NULL AS DATE_FIN
+, GRP.CREATED_AT
+, GRP.UPDATED_AT
+, md5(CAST(GRP AS VARCHAR)) AS SOURCE_HASH
+  FROM SRC_GROUPES AS GRP
+WHERE GRP.SOURCE_ID IS NOT NULL AND GRP.SOURCE_ID != 'SENAT-AUCUN'
+  UNION ALL
+  SELECT
+TYPE_M.CODE_ORGANE
+, TYPE_M.CODE
+         , CASE WHEN famille_du_type(TYPE_M.CODE) IN ('gouvernement', 'juridiction', 'externe') THEN NULL ELSE TYPE_M.CHAMBRE_MEMBRES END AS CHAMBRE
+         , coalesce(vide_null(TYPE_M.INSTITUTION), TYPE_M.CODE_ORGANE) AS NOM
+, NULL AS NOM_COURT
+, NULL AS DATE_DEBUT
+, NULL AS DATE_FIN
+, NULL AS CREATED_AT
+, NULL AS UPDATED_AT
+, NULL AS SOURCE_HASH
+  FROM TYPE_MANDATS AS TYPE_M
+  WHERE TYPE_M.CODE_ORGANE NOT IN (SELECT uid_organe(SRC_COMMISSIONS.ORGANE_REF) AS ORGANE_UID FROM SRC_COMMISSIONS)
+    AND TYPE_M.CODE_ORGANE NOT IN (SELECT SRC_GROUPES.SOURCE_ID FROM SRC_GROUPES
+WHERE SRC_GROUPES.SOURCE_ID IS NOT NULL)
+)
+
+SELECT
+coalesce(PUB.ID, nextval('organes_id_seq')) AS ID
+, U.*
+FROM U LEFT JOIN PUBLIE_ORGANES AS PUB
+ON U.CODE_ORGANE = PUB.CODE_ORGANE;
+
+-- Chambre imposée par le type (ex. COMSENAT cité par un mandat de député :
+-- organe du Sénat, pas de l'AN).
+INSERT INTO ORGANES (ID, CODE_ORGANE, ORGANE_TYPE, CHAMBRE, NOM, NOM_COURT, DATE_DEBUT, DATE_FIN, CREATED_AT, UPDATED_AT
+                     , IMPORT_ID, SOURCE_HASH)
+SELECT
+ORGANE.ID
+, ORGANE.CODE_ORGANE
+, ORGANE.ORGANE_TYPE
+, coalesce(chambre_du_type(ORGANE.ORGANE_TYPE), ORGANE.CHAMBRE) AS CHAMBRE
+, coalesce(ORGANE.NOM, ORGANE.CODE_ORGANE) AS NOM
+, ORGANE.NOM_COURT
+       , ORGANE.DATE_DEBUT
+, ORGANE.DATE_FIN
+       , coalesce(utc(ORGANE.CREATED_AT), current_timestamp) AS CREATED_AT
+       , coalesce(utc(greatest(ORGANE.CREATED_AT, ORGANE.UPDATED_AT)), current_timestamp) AS UPDATED_AT
+       , IMP.ID AS IMPORT_ID
+, ORGANE.SOURCE_HASH
+FROM ORG AS ORGANE LEFT JOIN ID_IMPORTS AS IMP
+ON ORGANE.CHAMBRE = IMP.CHAMBRE;
+CREATE TEMP TABLE ID_ORGANES AS SELECT
+CODE_ORGANE
+, ID
+, ORGANE_TYPE
+FROM ORGANES;
+
+INSERT INTO GROUPES_POLITIQUES (ORGANE_ID, ORGANE_TYPE, COULEUR, LOGO_URL, POSITION_POLITIQUE, CREATED_AT, UPDATED_AT, IMPORT_ID)
+SELECT
+ORGANE.ID
+, ORGANE.ORGANE_TYPE
+       , CASE WHEN regexp_full_match(GRP.COULEUR, '#[0-9A-Fa-f]{6}') THEN GRP.COULEUR END AS COULEUR
+       , vide_null(GRP.LOGO_URL) AS LOGO_URL
+, vide_null(GRP.POSITION_GROUPE) AS POSITION_POLITIQUE
+       , utc(GRP.CREATED_AT) AS CREATED_AT
+, utc(greatest(GRP.CREATED_AT, GRP.UPDATED_AT)) AS UPDATED_AT
+, IMP.ID AS IMPORT_ID
+FROM SRC_GROUPES AS GRP INNER JOIN ID_ORGANES AS ORGANE
+ON GRP.SOURCE_ID = ORGANE.CODE_ORGANE
+LEFT JOIN ID_IMPORTS AS IMP
+ON GRP.CHAMBRE = IMP.CHAMBRE;
+-- Groupe de clair (UUID) vers organe du groupe.
+CREATE TEMP TABLE ID_GROUPES AS
+  SELECT
+GRP.ID AS CLAIR_ID
+, ORGANE.ID
+, ORGANE.ORGANE_TYPE
+  FROM SRC_GROUPES AS GRP INNER JOIN ID_ORGANES AS ORGANE
+ON GRP.SOURCE_ID = ORGANE.CODE_ORGANE AND ORGANE.ORGANE_TYPE IN ('GP', 'GROUPESENAT');
+
+-- Organe « assemblée » de chaque législature (séances, mandats de député).
+CREATE TEMP TABLE ID_HEMICYCLES AS
+  SELECT
+'assemblee' AS CHAMBRE
+, CAST(regexp_extract(COM.NOM, '([0-9]+)ème législature', 1) AS INTEGER) AS LEGISLATURE
+, ORGANE.ID
+  FROM SRC_COMMISSIONS AS COM INNER JOIN ID_ORGANES AS ORGANE
+ON COM.ORGANE_REF = ORGANE.CODE_ORGANE
+  WHERE COM.COMMISSION_TYPE = 'hemicycle' AND COM.CHAMBRE = 'assemblee'
+  UNION ALL
+  SELECT
+'senat' AS CHAMBRE
+, NULL AS LEGISLATURE
+, ORGANE.ID
+  FROM SRC_COMMISSIONS AS COM INNER JOIN ID_ORGANES AS ORGANE
+ON COM.ORGANE_REF = ORGANE.CODE_ORGANE
+  WHERE COM.COMMISSION_TYPE = 'hemicycle' AND COM.CHAMBRE = 'senat';
