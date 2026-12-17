@@ -4,6 +4,7 @@ Usage, depuis la racine du repo, une fois le corpus téléchargé (scripts/eval_
     uv run python -m projection.eval.run                  # tous les algorithmes
     uv run python -m projection.eval.run identity         # ceux nommés
     uv run python -m projection.eval.run --split test --json results.json
+    uv run python -m projection.eval.run --jsonl scores.jsonl   # une ligne plate par résultat
 
 Seuls les algorithmes nommés tournent. Pour se comparer à la prod (PRODUCTION, dans
 projection/algorithms/__init__.py), la nommer aussi : `run mon_algo identity`.
@@ -96,15 +97,35 @@ def table(results: dict[str, dict[str, SubsetSummary]]) -> str:
     return "\n".join(lines)
 
 
+def flat_rows(
+    results: dict[str, dict[str, SubsetSummary]], manifest: dict, split: str
+) -> list[dict]:
+    """Une ligne par algorithme et sous-ensemble d'articles, une colonne par score moyen : un
+    tableau lisible tel quel (visualiseur de Hugging Face). Une colonne s'appelle comme la
+    métrique, suivie du score s'il est différent (« words_f1 »)."""
+    rows = []
+    for name, result in results.items():
+        for subset, summary in result.items():
+            row = {"corpus": manifest["nom"], "version": manifest["version"][:8], "split": split}
+            row |= {"algorithm": name, "subset": subset, "articles": summary.articles}
+            for metric, scores in summary.scores.items():
+                for key, stats in scores.items():
+                    row[metric if key == metric else f"{metric}_{key}"] = stats["mean"]
+            rows.append(row)
+    return rows
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Evaluate algorithms on the corpus.")
     parser.add_argument("algorithms", nargs="*", help="algorithm names, all by default")
     parser.add_argument("--split", choices=corpus.SPLITS, default="dev")
     parser.add_argument("--json", type=Path, help="also write every score to this file")
+    parser.add_argument("--jsonl", type=Path, help="also write the mean scores as flat rows")
     args = parser.parse_args(argv)
     algorithms = select(args.algorithms)
     steps = load_steps(args.split)
-    version = json.loads(Path(corpus.MANIFEST).read_text(encoding="utf-8"))["version"]
+    manifest = json.loads(Path(corpus.MANIFEST).read_text(encoding="utf-8"))
+    version = manifest["version"]
     print(f"Corpus {version[:8]}, split {args.split}: {len(steps)} steps, budget texts excluded")
     results = {algorithm.name: evaluate(algorithm, steps) for algorithm in algorithms}
     print(table(results))
@@ -113,6 +134,10 @@ def main(argv: list[str] | None = None) -> None:
             name: {s: dataclasses.asdict(v) for s, v in r.items()} for name, r in results.items()
         }
         args.json.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    if args.jsonl:
+        rows = flat_rows(results, manifest, args.split)
+        lines = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
+        args.jsonl.write_text(lines, encoding="utf-8")
 
 
 if __name__ == "__main__":
