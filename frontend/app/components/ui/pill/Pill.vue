@@ -16,21 +16,21 @@
     :aria-pressed="selected"
     :data-selected="selected"
     :class="[
-      'h-10 rounded-full border px-4.5 py-0 text-base leading-6 font-normal normal-case',
-      'gap-1.5 transition-colors focus-visible:ring-3 focus-visible:ring-ring/50',
+      'h-dw-10v rounded-dw-pilule px-dw-4v dw-text-lg font-normal normal-case dw-border-defaut',
+      'gap-dw-2v transition-colors focus-visible:ring-dw-focus/50',
       'disabled:cursor-not-allowed disabled:opacity-50',
       selected
-        ? 'border-transparent bg-neutral-900 text-neutral-50 hover:bg-neutral-500 active:bg-neutral-500'
-        : 'border-neutral-200 bg-transparent text-neutral-950 hover:border-neutral-400 hover:bg-neutral-100'
+        ? 'border-transparent bg-dw-fond-action text-dw-texte-inverse hover:bg-dw-fond-action-survol active:bg-dw-fond-action-survol'
+        : 'border-dw-bordure-defaut bg-transparent text-dw-texte-titre hover:border-dw-bordure-forte hover:bg-dw-fond-neutre'
     ]"
     @click="selected = !selected"
   >
     <slot />
     <span
       v-if="selected"
-      class="inline-flex size-2.5 items-center justify-center"
+      class="inline-flex size-dw-2v items-center justify-center"
     >
-      <Icon name="lucide:check" class="size-2.5" aria-hidden="true" />
+      <Icon name="lucide:check" class="size-dw-2v" aria-hidden="true" />
     </span>
   </Badge>
 </template>
