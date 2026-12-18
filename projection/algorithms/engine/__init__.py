@@ -11,10 +11,10 @@ que des mots est laissé de côté ; s'il ajoute, réécrit ou supprime des alin
 article, il est appliqué dans sa rédaction d'origine, donc sans les sous-amendements adoptés.
 """
 
-from projection.algorithms.base import Algorithm
-from projection.algorithms.engine.domain import Amendment, Article
+from projection.algorithms.base import Algorithm, Change, Preview
+from projection.algorithms.engine.domain import Amendment, Article, Patch
 from projection.algorithms.engine.reading import lines_of
-from projection.algorithms.engine.usecases import replay
+from projection.algorithms.engine.usecases import preview, replay
 from projection.eval.formats import CorpusArticle
 
 
@@ -40,6 +40,21 @@ def render(article: CorpusArticle, projected: Article | None) -> CorpusArticle:
     return {"numero": article["numero"], "lignes": lines, "supprime": not lines}
 
 
+def to_changes(patch: Patch) -> tuple[Change, ...]:
+    """Les lignes du patch qui changent. Une ligne ajoutée suit le dernier alinéa d'origine vu
+    avant elle : les lignes du patch sont dans l'ordre de l'article."""
+    changes, last = [], 0
+    for row in patch.rows:
+        if row.alinea is not None:
+            last = row.alinea
+        if row.before != row.after:
+            added = row.alinea is None and patch.article is not None
+            changes.append(
+                Change(patch.article, row.alinea, last if added else None, row.before, row.after)
+            )
+    return tuple(changes)
+
+
 class Engine(Algorithm):
     """Applique les amendements adoptés, dans l'ordre de leur sort."""
 
@@ -56,3 +71,12 @@ class Engine(Algorithm):
         ]
 
         return [render(a, projection.articles.get(a["numero"] or "")) for a in entree] + created
+
+    def preview(
+        self, entree: list[CorpusArticle], amendement: dict, parent: dict | None = None
+    ) -> Preview:
+        """Le patch du moteur : ses modifications, ou pourquoi il refuse. Un sous-amendement est
+        refusé (sous_amendement) : le moteur ne sait pas encore l'appliquer seul."""
+        texts = {a["numero"]: [] if a.get("supprime") else a["lignes"] for a in entree if a["numero"]}
+        patch = preview(texts, to_amendment(amendement))
+        return Preview(to_changes(patch), patch.reason, patch.instruction or None)
