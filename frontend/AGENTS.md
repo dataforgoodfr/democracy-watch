@@ -33,6 +33,8 @@ Ne pas contourner oxlint ni le typage (`// oxlint-disable`, `@ts-ignore`, `any`)
 
 - Composants en PascalCase ; état partagé dans `app/stores/` (Pinia).
 - Couleurs et espacements via les tokens du thème, pas de valeurs en dur.
+- Dans les composants, préférer les classes du thème shadcn-vue et les utilitaires Tailwind
+  standard aux classes `dw-*` équivalentes (voir [Design system](README.md#design-system)).
 - Accessibilité : libellés, focus visible, contraste.
 - Tout nouveau comportement vient avec un test (`tests/unit`, `tests/integration`) ;
   les tests ne touchent jamais l'API réelle (mocker) ; noms de tests en français,
