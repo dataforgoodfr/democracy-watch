@@ -23,6 +23,12 @@ class Algorithm(ABC):
         """Les articles prédits pour la sortie, à partir des articles du texte d'entrée et des
         amendements déposés dessus."""
 
+    def unavailable(self) -> str | None:
+        """Pourquoi l'algorithme ne peut pas tourner ici (un outil externe manque, par exemple),
+        ou None s'il le peut. Un algorithme indisponible est sauté quand on lance tous les
+        algorithmes, refusé quand on le nomme."""
+        return None
+
 
 def all_algorithms() -> list[Algorithm]:
     """Une instance de chaque algorithme de ce paquet."""
