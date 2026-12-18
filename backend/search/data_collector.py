@@ -138,7 +138,12 @@ class DataCollectorDuckDb:
 
 
 if __name__ == "__main__":
-    db_path = "./clair_dw_model_zstd.duckdb"
-    data_collector = DataCollectorDuckDb(db_path=db_path)
+    from dotenv import load_dotenv
+
+    from pipeline.commit.ducklake.lake import connect
+
+    load_dotenv()
+    conn = connect()
+    data_collector = DataCollectorDuckDb(conn)
     dossiers = data_collector.collect_dossiers()
     print(dossiers[0])
