@@ -2,7 +2,9 @@
 
 [← L'application](03-application.md) · [Sommaire](README.md) · [L'architecture →](05-architecture.md)
 
-Code : [`domain.py`](../../projection/algorithms/engine/domain.py).
+Code : [`domain.py`](../../projection/algorithms/engine/domain.py), sauf `Projection`
+([`usecases.py`](../../projection/algorithms/engine/usecases.py)) et `Span`
+([`attribution.py`](../../projection/algorithms/engine/attribution.py)).
 
 ## Une action
 
@@ -15,13 +17,13 @@ questions simples :
 | `sentence` | Quelle phrase ? | `-1` pour la dernière |
 | `anchor` | Près de quels mots ? | `"deux"` |
 | `rank` | Quelle occurrence ? | `2` pour la seconde |
-| `side` | De quel côté ? (`Insert`, `InsertLines`) | `"after"` |
-| `new`, `lines` | Quoi mettre ? Vide, il supprime. | `"trois"` |
+| `side` | De quel côté ? (`InsertWords`, `InsertLines`) | `"after"` |
+| `new`, `lines` | Quoi mettre ? Les suppressions n'en ont pas. | `"trois"` |
 
 « À l'alinéa 2, substituer au mot : « deux », le mot : « trois ». » donne :
 
 ```python
-Replace(alineas=(2,), sentence=None, anchor="deux", rank=None, new="trois")
+ReplaceWords(alineas=(2,), sentence=None, anchor="deux", rank=None, new="trois")
 ```
 
 ## Un article en cours de modification
@@ -46,6 +48,7 @@ Une ligne retirée reste dans la suite. Le diff peut donc la montrer.
 | `reason` | la raison du refus, sinon `None` |
 | `instruction` | l'instruction refusée |
 | `subamended` | des sous-amendements adoptés ne sont pas appliqués |
+| `subamendments` | les sous-amendements adoptés appliqués à l'amendement |
 
 Une `Row` porte `alinea` (numéro d'origine, `None` si la ligne a été ajoutée), `before` et `after`.
 `segments` découpe la différence mot à mot : `=` gardé, `-` retiré, `+` ajouté.

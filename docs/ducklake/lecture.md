@@ -64,4 +64,3 @@ from pipeline.commit.ducklake.lake import connect
 con = connect()  # lecture seule
 con.sql("SELECT * FROM lake.amendements LIMIT 10").show()
 ```
-

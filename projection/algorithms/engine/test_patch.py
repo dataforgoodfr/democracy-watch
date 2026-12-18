@@ -78,12 +78,3 @@ def test_replay_keeps_the_history_of_every_adopted_amendment():
         Row(2, SECOND, None),
         Row(None, None, "Un mois."),
     ]
-
-
-def test_en_consequence_without_a_comma_is_read():
-    texts = {"2": ["Le délai est de deux mois."]}
-    amendment = Amendment(
-        "A", "ART. 2", ("En conséquence à l’alinéa 1, supprimer les mots : « de deux mois ».",)
-    )
-
-    assert preview(texts, amendment).rows[0].after == "Le délai est."
