@@ -38,4 +38,4 @@ ce n'est pas bloquant, mais la relecture sera plus lente, découpez si possible.
 
 - Aucun secret dans git : uniquement dans `.env` (ignoré). `.env.example` liste les variables.
 - Aucun dump, export ou fichier de données dans git.
-- Meilisearch est partagé : aucune écriture sans accord d'un lead.
+- Meilisearch : seule la pipeline écrit dans les index.
