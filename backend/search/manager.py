@@ -1,0 +1,164 @@
+import os
+from enum import Enum
+from typing import Any
+
+import meilisearch
+from dotenv import load_dotenv
+from meilisearch.models.task import Task, TaskInfo
+from tqdm import tqdm
+
+from backend.search.data_collector import DataCollectorDuckDb
+
+load_dotenv()
+
+
+class TaskSelection(Enum):
+    INDEX = "index"
+    SEARCH = "search"
+
+
+class MeilisearchApiKeySelection(Enum):
+    INDEX = "ADMIN_KEY"
+    SEARCH = "SEARCH_KEY"
+
+
+task = TaskSelection.INDEX
+
+
+class MeilisearchManager:
+    """
+    Classe qui gère l'indexation et la recherche sur Meilisearch.
+    L'indexation se fait avec un data collector fourni en entrée de la classe.
+    """
+
+    def __init__(self, task: TaskSelection, data_collector: DataCollectorDuckDb):
+        """
+        On charge le client en fonction de la tâche que l'on souhaite faire.
+        L'indexation va prendre la clé spécifique à l'indexation/search dans le .env
+
+        Arguments:
+            task: Tâche que l'on souhaite effectuer parmi deux choix
+                - TaskSelection.INDEX
+                - TaskSelection.SEARCH
+
+            data_collector: Classe du data collector pour récupérer les données
+
+        Returns:
+            None
+        """
+        self.data_collector = data_collector
+        if task == TaskSelection.INDEX:
+            self.client = meilisearch.Client(
+                os.environ.get("MEILISEARCH_URL", ""),
+                os.environ.get(MeilisearchApiKeySelection.INDEX.value),
+            )
+        else:
+            self.client = meilisearch.Client(
+                os.environ.get("MEILISEARCH_URL", ""),
+                os.environ.get(MeilisearchApiKeySelection.SEARCH.value),
+            )
+
+    def get_status(self) -> dict[str, Any]:
+        """
+        Fonction qui décrit l'état de notre indexation et stockage Meilisearch.
+
+        Arguments:
+            None
+
+        Returns:
+            json: Status du client Meilisearch
+
+        """
+        return self.client.get_all_stats()
+
+    def get_status_task(self, task_uid: int) -> Task:
+        """
+        Retourne l'état d'une tâche lancée avec un uid.
+
+        Arguments:
+            task_uid: Id de la tâche lancée
+
+        Returns:
+            Classe qui donne les informations sur le status de la tâche.
+
+        """
+        return self.client.get_task(task_uid)
+
+    def create_index_dossiers(self, index_name: str) -> TaskInfo:
+        """
+        Lance l'indexage des dossiers à partir d'un nom d'index et primary key 'uid'.
+
+        Arguments:
+            index_name: Nom de l'index
+
+        Returns:
+            info: Information sur la tâche d'indexation
+        """
+        data = self.data_collector.collect_dossiers()
+        info = self.client.index(index_name).add_documents(data, primary_key="uid")
+        print(info)
+
+        return info
+
+    def create_index_articles(self, index_name: str) -> TaskInfo:
+        """
+        Lance l'indexage des dossiers à partir d'un nom d'index et primary key 'id'.
+
+        Arguments:
+            index_name: Nom de l'index
+
+        Returns:
+            info: Information sur la tâche d'indexation
+        """
+        data = self.data_collector.collect_articles()
+        info = self.client.index(index_name).add_documents(data, primary_key="id")
+        print(info)
+
+        return info
+
+    def create_index_amendements(self, index_name: str, batch_size: int = 10_000) -> list[TaskInfo]:
+        """
+        Lance l'indexage en batch des amendements à partir d'un nom d'index et primary key 'uid'
+
+        Arguments:
+            index_name: Nom de l'index
+            batach_size: Taille du batch pour l'indexage
+
+        Returns:
+            info: Liste des information sur la tâche d'indexation
+        """
+        list_info = []
+        index = self.client.index(index_name)
+        data = self.data_collector.collect_amendements()
+        for i in tqdm(range(0, len(data), batch_size), desc="Batches"):
+            batch = data[i : i + batch_size]
+            info = index.add_documents(batch)
+            list_info.append(info)
+            print(f"Batch [{i}:{i + len(batch)}] -> {info}")
+
+        return list_info
+
+    def search_index(self, index_name: str, query: str) -> list[dict[str, Any]]:
+        """
+        Recherche (Full text) dans un index pour une query donné. Sans filtrage metadata.
+
+        Arguments:
+            index_name: Nom de l'index
+            query: Reqête de l'utilisateur pour la recherche
+
+        Returns:
+            list[dict[str, Any]]: Tout les documents correspondant à la recherche.
+        """
+        results = self.client.index(index_name).search(query)
+        return results["hits"]
+
+
+if __name__ == "__main__":
+    db_path = "./clair_dw_model_zstd.duckdb"
+    data_collector = DataCollectorDuckDb(db_path=db_path)
+    task = TaskSelection.INDEX
+    manager = MeilisearchManager(task, data_collector)
+    # info = manager.create_index_amendements("amendements")
+    # print(manager.get_status(info.task_uid))
+    res = manager.search_index(index_name="amendements", query="agriculture")
+    print(res[0])
