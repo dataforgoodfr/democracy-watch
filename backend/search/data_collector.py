@@ -1,7 +1,5 @@
-from pathlib import Path
-
-import duckdb
 import pandas as pd
+from duckdb import DuckDBPyConnection
 
 
 class DataCollectorDuckDb:
@@ -10,15 +8,15 @@ class DataCollectorDuckDb:
     It generates queries and collect into a list[dict] for indexing
     """
 
-    def __init__(self, db_path: Path):
+    def __init__(self, conn: DuckDBPyConnection):
         """
         Arguments:
-            db_path: Path du dumb .duckdb
+            conn: DuckDB connector to the DuckLake
 
         Returns:
             None
         """
-        self.conn = duckdb.connect(str(db_path), read_only=True)
+        self.conn = conn
 
     def query_dossiers(self) -> str:
         """
