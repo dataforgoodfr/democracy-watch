@@ -18,10 +18,10 @@ class MeilisearchSearchClient(SearchProtocol):
     @classmethod
     def from_settings(cls, settings: SearchSettings) -> MeilisearchSearchClient:
         """Construit le client à partir de la configuration de l'API."""
-        api_key = settings.api_key
+        search_key = settings.search_key
         # HttpUrl ajoute un « / » final, que le client Meilisearch doublerait dans ses chemins
         url = str(settings.url).rstrip("/")
-        client = Client(url, api_key.get_secret_value() if api_key else None)
+        client = Client(url, search_key.get_secret_value() if search_key else None)
         return cls(client, settings.index)
 
     def search(self, params: SearchParams) -> SearchResponse:
