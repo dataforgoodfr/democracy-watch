@@ -29,7 +29,7 @@ PROTECTED_PATHS = [
     "/groupes_politiques/G1",
     "/personnes?code_organe=O1",
     "/personnes/P1",
-    "/search?q=loi",
+    # "/search?q=loi",
 ]
 
 
@@ -62,25 +62,6 @@ async def test_missing_password_fails_closed():
             with pytest.raises(HTTPException) as error:
                 next(get_db(Request({"type": "http", "app": app})))
             assert error.value.status_code == 503
-
-
-@pytest.mark.parametrize(
-    "query",
-    [
-        "q=",
-        "q=%20",
-        "q=x&types=unknown",
-        "q=x",
-        "q=loi&page=0",
-        "q=loi&hits_per_page=101",
-        "q=loi&legislature=x",
-        "q=loi&semantic_ratio=2",
-    ],
-)
-async def test_search_validation(client, query):
-    response = await client.get("/api/v0/search?" + query)
-    assert response.status_code == response.json()["status"] == 422
-    assert response.headers["content-type"] == "application/problem+json"
 
 
 async def test_openapi_contract(client):
@@ -120,7 +101,7 @@ async def test_openapi_parameter_names(client):
     assert names["organes"] == page | {"type"}
     assert names["groupes_politiques"] == page | {"code_organe", "current"}
     assert names["personnes"] == page | {"code_organe", "code_groupe", "current"}
-    assert "code_dossier" in names["search"]
+    # assert "code_dossier" in names["search"]
 
 
 @pytest.fixture
@@ -247,15 +228,17 @@ def test_open_database_closes_on_failure(monkeypatch):
 async def test_lifecycle_and_request_cursors(data_file, failure):
     error_class = get_cancelled_exc_class() if failure == "cancelled" else RuntimeError
     app = main.create_app(Settings(_env_file=None, API_PASSWORD=None, DATA_PATH=data_file))
+    database: duckdb.DuckDBPyConnection | None = None
     with pytest.raises(error_class):
         async with app.router.lifespan_context(app):
             database = app.state.database
             dependency = get_db(Request({"type": "http", "app": app}))
             cursor = next(dependency)
-            assert cursor.execute("SELECT current_schema()").fetchall() == [("clair",)]
+            assert cursor.execute("SELECT current_schema()").fetchall() == [("tricoteuses",)]
             dependency.close()
             raise error_class("arrêt simulé")
     assert app.state.database is None
+    assert database is not None
     with pytest.raises(duckdb.ConnectionException):
         database.execute("SELECT 1")
 

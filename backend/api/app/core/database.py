@@ -7,6 +7,12 @@ import duckdb
 from fastapi import Depends, HTTPException, Request
 
 SourceProvider = Literal["clair", "tricoteuses"]
+# Provider de l'API -> schéma du lac (« canutes » reste le nom côté pipeline et lac).
+PROVIDERS: dict[SourceProvider, str] = {"clair": "dw_clair", "tricoteuses": "dw_canutes"}
+# Provider servi par défaut ; ses tables et vues vides sont repliées sur FALLBACK_PROVIDER.
+DEFAULT_PROVIDER: SourceProvider = "tricoteuses"
+# Source complète, exigée au démarrage ; repli des autres providers.
+FALLBACK_PROVIDER: SourceProvider = "clair"
 
 
 def quote(value: str) -> str:
@@ -15,7 +21,7 @@ def quote(value: str) -> str:
 
 
 def get_db(
-    request: Request, source_provider: SourceProvider = "clair"
+    request: Request, source_provider: SourceProvider = DEFAULT_PROVIDER
 ) -> Generator[duckdb.DuckDBPyConnection]:
     """Un curseur par requête : DuckDB n'autorise pas un curseur partagé entre threads."""
     database = request.app.state.database

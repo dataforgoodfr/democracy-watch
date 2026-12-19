@@ -1,7 +1,6 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
-import httpx
 from anyio import CancelScope, to_thread
 from fastapi import APIRouter, Depends, FastAPI
 
@@ -17,7 +16,8 @@ from .groupes_politiques.router import router as groupes_router
 from .organes.router import router as organes_router
 from .personnes.router import router as personnes_router
 from .providers import open_database
-from .search.router import router as search_router
+
+# from .search.router import router as search_router
 from .textes.router import router as textes_router
 
 
@@ -27,25 +27,15 @@ def create_app(config: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         app.state.database = None
-        app.state.meili = None
+        # app.state.meili = None
         try:
-            if config.MEILISEARCH_URL:
-                key = config.MEILISEARCH_API_KEY
-                app.state.meili = httpx.AsyncClient(
-                    base_url=config.MEILISEARCH_URL,
-                    headers={"Authorization": f"Bearer {key.get_secret_value()}"} if key else {},
-                    timeout=config.MEILISEARCH_TIMEOUT,
-                )
             if config.DATA_PATH or config.DUCKLAKE_DATA_PATH:
                 # L'ouverture lit le catalogue, éventuellement sur S3 : hors de la boucle.
                 app.state.database = await to_thread.run_sync(open_database, config)
             yield
         finally:
             database, app.state.database = app.state.database, None
-            meili, app.state.meili = app.state.meili, None
             with CancelScope(shield=True):
-                if meili is not None:
-                    await meili.aclose()
                 if database is not None:
                     database.close()
 
@@ -59,7 +49,7 @@ def create_app(config: Settings | None = None) -> FastAPI:
         responses=ERROR_RESPONSES,
     )
     for router in (
-        search_router,
+        # search_router,
         # Travail législatif, du haut vers le bas de la hiérarchie.
         dossiers_router,
         textes_router,

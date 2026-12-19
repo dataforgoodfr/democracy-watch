@@ -120,44 +120,55 @@ async def test_removed_parameters(client, database, path, name):
 
 
 @pytest.mark.parametrize(("path", "code"), LISTS.items())
-async def test_lake_reads_clair_by_default(client, lake_database, path, code):
+async def test_lake_reads_tricoteuses_by_default(client, lake_database, path, code):
     default = await get(client, path)
     assert default["items"]
-    assert await get(client, path, source_provider="clair") == default
+    assert await get(client, path, source_provider="tricoteuses") == default
     assert await get(client, path, shape="count") == {"count": len(default["items"])}
 
 
 async def test_lake_joins_and_labels(client, lake_database):
-    dossier = await get(client, "/dossiers/DLR5L17N1")
+    dossier = await get(client, "/dossiers/DLR5L17N1", source_provider="clair")
     assert dossier["procedure_label"] == "Loi de finances de l'année"
     assert dossier["commission_fond"]["code_organe"] == "PO4"
-    assert (await get(client, "/organes/PO5"))["type_label"] == "Commission permanente"
+    assert (await get(client, "/organes/PO5", source_provider="clair"))["type_label"] == (
+        "Commission permanente"
+    )
     types = await get(client, "/organes/types")
     assert {item["code"] for item in types} >= {"GP", "COMPER"}
-    article = await get(client, "/articles/PRJLANR5L17B0001-10")
+    article = await get(client, "/articles/PRJLANR5L17B0001-10", source_provider="clair")
     assert article["alineas"] == ["Premier alinéa.", "Second alinéa."]
-    assert (await get(client, "/personnes/jean-martin"))["groupe"]["code_organe"] == "PO3"
+    assert (await get(client, "/personnes/jean-martin", source_provider="clair"))["groupe"][
+        "code_organe"
+    ] == "PO3"
     assert (await get(client, "/personnes?code_organe=PO1&current=false"))["items"]
 
 
 async def test_lake_provider_with_only_the_stub(client, lake_database):
+    """Vue remplie côté tricoteuses : servie telle quelle ; vue vide : repli sur clair."""
     page = await get(client, "/dossiers", source_provider="tricoteuses")
     assert [item["code_dossier"] for item in page["items"]] == ["DLR5L17N9"]
     for path in list(LISTS)[1:]:
-        assert (await get(client, path, source_provider="tricoteuses"))["items"] == []
-        assert await get(client, path, source_provider="tricoteuses", shape="count") == {"count": 0}
-    missing = await client.get(API + "/textes/PRJLANR5L17B0001?source_provider=tricoteuses")
+        fallback = await get(client, path, source_provider="tricoteuses")
+        assert fallback["items"]
+        assert fallback == await get(client, path, source_provider="clair")
+    texte = await client.get(API + "/textes/PRJLANR5L17B0001?source_provider=tricoteuses")
+    assert texte.status_code == 200
+    missing = await client.get(API + "/textes/INCONNU?source_provider=tricoteuses")
     assert missing.status_code == 404
 
 
-async def test_file_mode_has_no_tricoteuses(client, database):
+async def test_file_mode_falls_back_to_clair(client, database):
+    """Un fichier ne porte que CLAIR : tricoteuses, tout vide, s'y replie entièrement."""
     for path in LISTS:
-        assert (await get(client, path, source_provider="tricoteuses"))["items"] == []
+        fallback = await get(client, path, source_provider="tricoteuses")
+        assert fallback["items"]
+        assert fallback == await get(client, path, source_provider="clair")
 
 
 @pytest.mark.parametrize("canutes", ["absent", "stale"])
 async def test_missing_or_stale_tricoteuses(tmp_path, compiled_model, canutes, caplog):
-    sources = {"clair": "SELECT 1"}
+    sources = {"clair": SEED.read_text()}
     stale = ""
     if canutes == "stale":
         sources["canutes"], stale = STUB, "canutes"
@@ -166,10 +177,24 @@ async def test_missing_or_stale_tricoteuses(tmp_path, compiled_model, canutes, c
     try:
         cursor = connection.cursor()
         cursor.execute("USE memory.tricoteuses")
-        assert cursor.execute("SELECT count(*) FROM v_dossiers").fetchone() == (0,)
+        clair = cursor.execute("SELECT count(*) FROM memory.clair.v_dossiers").fetchone()
+        assert cursor.execute("SELECT count(*) FROM v_dossiers").fetchone() == clair
     finally:
         connection.close()
     assert ("dossiers" in caplog.text) == (canutes == "stale")
+
+
+def test_inner_join_orphans_are_logged(tmp_path, compiled_model, caplog):
+    """Un texte sans dossier joint est écarté par la vue : l'écart est signalé."""
+    sources = {
+        "clair": SEED.read_text(),
+        "canutes": STUB + ";INSERT INTO periodes_legislatives (id, numero) VALUES (1, 17);"
+        "INSERT INTO textes (id, code_texte, dossier_id, periode_legislative_id) "
+        "VALUES (1, 'TX1', 1, 1), (2, 'TX2', 999, 1)",
+    }
+    catalog = publish(tmp_path, compiled_model, sources)
+    open_database(lake_settings(tmp_path, catalog)).close()
+    assert "v_textes : 1 lignes de textes" in caplog.text
 
 
 def test_partial_tricoteuses_is_logged(tmp_path, compiled_model, caplog):

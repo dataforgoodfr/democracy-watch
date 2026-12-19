@@ -8,15 +8,42 @@ Guide pas à pas (installation, `.env`, lancement, tests) : [LOCAL_DEV.md](../..
 - Définir `API_PASSWORD` et une source de données dans l'environnement ou le `.env` local non suivi :
   - mode fichier (dev) : `DATA_PATH`, base DuckDB au modèle de la pipeline (`pipeline/sql/20_model/legal`,
     compilé par `pipeline/scripts/compile_model.sh`), chemin local ou `s3://bucket/clair.duckdb`.
-    Ce fichier ne porte que CLAIR : `source_provider=tricoteuses` y répond vide ;
+    Ce fichier ne porte que CLAIR : `source_provider=tricoteuses` s'y replie entièrement ;
   - mode lac (`DATA_PATH` vide) : `DUCKLAKE_DATA_PATH`, `DUCKLAKE_PG_*` et `S3_*`
     (voir `.env.example` et [docs/ducklake/lecture.md](../../docs/ducklake/lecture.md)).
 - Le lac est attaché en lecture seule. Au démarrage, l'API crée un schéma de vues en mémoire par
-  provider (`clair` -> `lake.dw_clair`, `tricoteuses` -> `lake.dw_canutes`). Un schéma `lake.dw_clair`
+  provider (`clair` -> `lake.dw_clair`, `tricoteuses_src` -> `lake.dw_canutes`). `tricoteuses`,
+  provider par défaut, expose chaque table et vue de `tricoteuses_src`, ou celle de `clair`
+  quand elle est vide (le choix est fait au démarrage, par vue entière, pour que les jointures
+  restent dans une seule source). Un schéma `lake.dw_clair`
   absent ou périmé arrête le démarrage (republier avec `--full-refresh` ; pour un lac antérieur aux
   colonnes `code_*`, supprimer le schéma puis recharger, voir
-  [pipeline/README.md](../../pipeline/README.md)) ; côté `tricoteuses`, la table en cause est servie
-  vide, avec un avertissement dans les logs. Une table publiée après le démarrage demande un redémarrage.
+  [pipeline/README.md](../../pipeline/README.md)) ; côté `tricoteuses`, la table en cause est
+  simplement repliée sur `clair`, avec un avertissement dans les logs quand elle est périmée.
+  Une table publiée après le démarrage demande un redémarrage.
+
+```text
+GET /…?source_provider=X                (défaut : tricoteuses)
+   │  get_db → USE memory.X
+   ▼
+┌─ X = clair ? ──── oui ──► memory.clair ──────────────────────► lake.dw_clair
+│
+└─ non ──► memory.tricoteuses : pour chaque table et vue
+              │
+              ▼
+        ┌─ tricoteuses_src remplie ?
+        │
+        ├─ oui ──► memory.tricoteuses_src ──► lake.dw_canutes
+        │
+        └─ non ──► repli : memory.clair ──► lake.dw_clair
+
+au démarrage :  lake.dw_canutes ──► memory.tricoteuses_src
+                lake.dw_clair   ──► memory.clair     (obligatoire : sinon refus)
+                lake.dw_canutes absente/périmée ──► table vide du modèle (+ warning)
+                DATA_PATH (fichier, CLAIR seul) ──► lake.main = dw_clair
+                  → tricoteuses_src tout vide → repli total sur clair
+```
+
 - Pour la recherche, définir `MEILISEARCH_URL` et `MEILISEARCH_API_KEY` (valeurs locales dans
   `.env.example`). En local la clé maître suffit ; ailleurs, utiliser une clé de recherche seule.
 - Démarrer : `uv run uvicorn backend.api.app.main:app --reload`.

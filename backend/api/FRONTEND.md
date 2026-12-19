@@ -57,8 +57,10 @@ Les exemples ci-dessous supposent ce proxy.
 
 ### Provider et forme de la réponse
 
-- `source_provider=clair|tricoteuses` (défaut `clair`), sur les listes et les détails. Les codes
-  d'un provider ne sont pas garantis chez l'autre (slug des personnes notamment).
+- `source_provider=clair|tricoteuses` (défaut `tricoteuses`), sur les listes et les détails.
+  `tricoteuses` replie sur `clair` chaque collection qu'il ne remplit pas ; un code renvoyé peut
+  donc venir de l'un ou de l'autre — les codes d'un provider ne sont pas garantis chez l'autre
+  (slug des personnes notamment).
 - `shape=full|ids|count` (défaut `full`), sur les listes :
   - `full` : `Page<T>` ;
   - `ids` : `Page<string>`, les codes publics, même pagination ;

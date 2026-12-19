@@ -3,6 +3,9 @@
 Le lac ne publie ni ENUM, ni macro, ni vue : le modèle est rejoué en mémoire (types, macros,
 tables vides), puis chaque schéma de provider pointe sur ses tables. Une table sans données
 (provider jamais publié) est remplacée par la table vide du modèle.
+
+Un provider autre que `clair` est construit dans un schéma interne « <provider>_src », puis
+exposé sous son nom : chaque table et chaque vue vide y est repliée sur celle de `clair`.
 """
 
 import logging
@@ -13,7 +16,7 @@ import duckdb
 from .amendements.adapter import VIEW as AMENDEMENTS
 from .articles.adapter import VIEW as ARTICLES
 from .core.config import Settings
-from .core.database import quote
+from .core.database import FALLBACK_PROVIDER, PROVIDERS, fetch_one, quote
 from .dossiers.adapter import VIEW as DOSSIERS
 from .groupes_politiques.adapter import VIEW as GROUPES
 from .organes.adapter import VIEW as ORGANES
@@ -22,8 +25,6 @@ from .textes.adapter import VIEW as TEXTES
 
 # Schéma du modèle, généré par `make model-types`.
 MODEL_SCHEMA = Path(__file__).with_name("model_schema.sql")
-# Provider de l'API -> schéma du lac.
-PROVIDERS = {"clair": "dw_clair", "tricoteuses": "dw_canutes"}
 # Tables du modèle lues par les routes.
 TABLES = (
     "dossiers",
@@ -38,6 +39,8 @@ TABLES = (
 )
 # Une vue par route : les jointures et libellés y sont faits une fois.
 VIEWS = (DOSSIERS, TEXTES, ARTICLES, AMENDEMENTS, ORGANES, GROUPES, PERSONNES)
+# Vues à jointure interne : une ligne racine sans parent est écartée ; l'écart est signalé.
+JOINED_VIEWS = {"v_textes": "textes", "v_articles": "articles", "v_amendements": "amendements"}
 
 logger = logging.getLogger(__name__)
 
@@ -55,19 +58,20 @@ def columns(db: duckdb.DuckDBPyConnection, catalog: str, schema: str) -> dict[st
     return found
 
 
-def create_views(db: duckdb.DuckDBPyConnection, provider: str, source: str | None) -> None:
-    """Schéma `memory.<provider>` sur les tables de `lake.<source>`.
+def create_views(db: duckdb.DuckDBPyConnection, schema: str, source: str | None) -> None:
+    """Schéma `memory.<schema>` sur les tables de `lake.<source>`.
 
     `clair` doit être complet ; un autre provider incomplet est servi vide pour la table en cause.
+    Les vues à jointure interne signalent les lignes qu'elles écartent.
     """
     model = columns(db, "memory", "main")
     published = columns(db, "lake", source) if source else {}
-    db.execute(f"CREATE SCHEMA memory.{provider}")
+    db.execute(f"CREATE SCHEMA memory.{schema}")
     for table in TABLES:
         missing = model[table] - published.get(table, set())
         origin = f"lake.{source}.{table}"
         if missing:
-            if provider == "clair":
+            if schema == FALLBACK_PROVIDER:
                 raise RuntimeError(
                     f"{origin} absente ou sans les colonnes du modèle : republier avec "
                     "--full-refresh ; pour un lac antérieur aux colonnes code_*, supprimer le "
@@ -77,11 +81,48 @@ def create_views(db: duckdb.DuckDBPyConnection, provider: str, source: str | Non
             if published:
                 logger.warning("%s absente ou différente du modèle : servie vide", origin)
             origin = f"memory.main.{table}"
-        db.execute(f"CREATE VIEW memory.{provider}.{table} AS SELECT * FROM {origin}")
-    db.execute(f"USE memory.{provider}")
+        db.execute(f"CREATE VIEW memory.{schema}.{table} AS SELECT * FROM {origin}")
+    db.execute(f"USE memory.{schema}")
     for view in VIEWS:
         db.execute(view)
+    for view, table in JOINED_VIEWS.items():
+        row = fetch_one(
+            db, f"SELECT (SELECT count(*) FROM {table}) - (SELECT count(*) FROM {view}) AS dropped"
+        )
+        if row and (dropped := row["dropped"]):
+            logger.warning(
+                "memory.%s.%s : %d lignes de %s ignorées, parent introuvable",
+                schema,
+                view,
+                dropped,
+                table,
+            )
     db.execute("USE memory.main")
+
+
+def has_rows(db: duckdb.DuckDBPyConnection, schema: str, name: str) -> bool:
+    """`memory.<schema>.<name>` contient au moins une ligne."""
+    return db.execute(f"SELECT 1 FROM memory.{schema}.{name} LIMIT 1").fetchone() is not None
+
+
+def create_fallback_views(
+    db: duckdb.DuckDBPyConnection, provider: str, primary: str, fallback: str
+) -> None:
+    """Schéma `memory.<provider>` : chaque table et vue de `primary`, ou de `fallback` si vide.
+
+    Le choix est fait une fois, au démarrage, et par vue entière : les jointures restent
+    dans une seule source, les id internes n'étant pas communs aux providers.
+    """
+    views = db.execute(
+        "SELECT view_name FROM duckdb_views() "
+        "WHERE database_name = 'memory' AND schema_name = $schema",
+        {"schema": primary},
+    ).fetchall()
+    db.execute(f"CREATE SCHEMA memory.{provider}")
+    # Les tables sont déjà des vues : elles figurent dans `views` comme les v_*.
+    for name in dict.fromkeys((*TABLES, *(row[0] for row in views))):
+        source = primary if has_rows(db, primary, name) else fallback
+        db.execute(f"CREATE VIEW memory.{provider}.{name} AS SELECT * FROM memory.{source}.{name}")
 
 
 def create_s3_secret(db: duckdb.DuckDBPyConnection, config: Settings) -> None:
@@ -140,13 +181,21 @@ def open_database(config: Settings) -> duckdb.DuckDBPyConnection:
         if config.DATA_PATH:
             connection.execute(f"ATTACH {quote(config.DATA_PATH)} AS lake (READ_ONLY)")
             # Un fichier ne porte que CLAIR.
-            sources = {"clair": "main", "tricoteuses": None}
+            sources = {
+                provider: "main" if provider == FALLBACK_PROVIDER else None
+                for provider in PROVIDERS
+            }
         else:
             attach_lake(connection, config)
             sources = PROVIDERS
         connection.execute(MODEL_SCHEMA.read_text())
         for provider, source in sources.items():
-            create_views(connection, provider, source)
+            # Un provider avec repli est construit dans un schéma interne « _src ».
+            schema = provider if provider == FALLBACK_PROVIDER else f"{provider}_src"
+            create_views(connection, schema, source)
+        for provider in PROVIDERS:
+            if provider != FALLBACK_PROVIDER:
+                create_fallback_views(connection, provider, f"{provider}_src", FALLBACK_PROVIDER)
         # Plus aucun réglage modifiable par une requête après l'ouverture.
         connection.execute("SET lock_configuration = true")
     except BaseException:

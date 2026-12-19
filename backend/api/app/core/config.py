@@ -1,11 +1,19 @@
+from typing import Any
+
 from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings.sources import ENV_FILE_SENTINEL, DotenvType
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env", env_file_encoding="utf-8", extra="ignore", env_ignore_empty=True
     )
+
+    def __init__(self, _env_file: DotenvType | None = ENV_FILE_SENTINEL, **values: Any) -> None:
+        # Paramètre réel de BaseSettings, invisible des contrôleurs qui synthétisent
+        # __init__ depuis les champs : ré-exposé ici pour Settings(_env_file=None).
+        super().__init__(_env_file=_env_file, **values)
 
     PROJECT_NAME: str = "democracy_watch_API"
     VERSION: str = "0.1.0"
@@ -31,6 +39,3 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("S3_SECRET_ACCESS_KEY", "S3_ACCESS_SECRET_KEY"),
     )
     API_PASSWORD: SecretStr | None = None
-    MEILISEARCH_URL: str | None = None
-    MEILISEARCH_API_KEY: SecretStr | None = None
-    MEILISEARCH_TIMEOUT: int = Field(default=10, gt=0)
