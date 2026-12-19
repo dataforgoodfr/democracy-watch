@@ -138,12 +138,17 @@ class DataCollectorDuckDb:
 
 
 if __name__ == "__main__":
+    # uv run --with "duckdb==2.0.1" python -m backend.search.data_collector
+    # uv run --with "duckdb==2.0.1" python -m pipeline.commit.ducklake.lake
     from dotenv import load_dotenv
 
     from pipeline.commit.ducklake.lake import connect
 
     load_dotenv()
-    conn = connect()
-    data_collector = DataCollectorDuckDb(conn)
-    dossiers = data_collector.collect_dossiers()
-    print(dossiers[0])
+
+    con = connect()
+    con.sql("SELECT * FROM lake.amendements LIMIT 10").show()
+
+    # data_collector = DataCollectorDuckDb(conn)
+    # dossiers = data_collector.collect_dossiers()
+    # print(dossiers[0])
