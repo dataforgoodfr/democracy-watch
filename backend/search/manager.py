@@ -154,11 +154,15 @@ class MeilisearchManager:
 
 
 if __name__ == "__main__":
-    db_path = "./clair_dw_model_zstd.duckdb"
-    data_collector = DataCollectorDuckDb(db_path=db_path)
+    from dotenv import load_dotenv
+
+    from pipeline.commit.ducklake.lake import connect
+
+    load_dotenv()
+    conn = connect()
+    data_collector = DataCollectorDuckDb(conn)
     task = TaskSelection.INDEX
     manager = MeilisearchManager(task, data_collector)
-    # info = manager.create_index_amendements("amendements")
-    # print(manager.get_status(info.task_uid))
-    res = manager.search_index(index_name="amendements", query="agriculture")
+    info = manager.create_index_dossiers("dossiers_new")
+    res = manager.search_index(index_name="dossiers_new", query="agriculture")
     print(res[0])

@@ -1,5 +1,6 @@
 import pandas as pd
 from duckdb import DuckDBPyConnection
+from duckdb.experimental.spark import DataFrame
 
 
 class DataCollectorDuckDb:
@@ -123,6 +124,13 @@ class DataCollectorDuckDb:
         """
         query = self.query_dossiers()
         data = self.conn.execute(query).fetchdf()
+        date_cols = [
+            "date_depot",
+            "date_dernier_acte",
+            "date_prochain_acte",
+            "date_promulgation",
+        ]
+        data = DataCollectorDuckDb.datetime_transformer(data, date_cols)
         df = data.where(pd.notna(data), "")
 
         return df.to_dict("records")
@@ -161,6 +169,13 @@ class DataCollectorDuckDb:
 
         return df.to_dict("records")
 
+    @staticmethod
+    def datetime_transformer(df: DataFrame, cols_name: list[str]) -> DataFrame:
+        for col in cols_name:
+            s = pd.to_datetime(df[col], errors="coerce", utc=True)
+            df[col] = s.dt.strftime("%Y-%m-%dT%H:%M:%SZ").where(s.notna(), None)
+        return df
+
 
 if __name__ == "__main__":
     # uv run --with "duckdb==2.0.1" python -m backend.search.data_collector
@@ -173,5 +188,5 @@ if __name__ == "__main__":
 
     conn = connect()
     data_collector = DataCollectorDuckDb(conn)
-    res = data_collector.collect_amendements()
+    res = data_collector.collect_dossiers()
     print(res[0])
