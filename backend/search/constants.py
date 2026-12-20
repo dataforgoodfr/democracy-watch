@@ -1,5 +1,5 @@
-INDEX_CONFIGS = [
-    {"name": "dossiers", "primary_key": "uid"},
-    {"name": "articles", "primary_key": "id"},
-    {"name": "amendements", "primary_key": "uid"},
-]
+INDEX_CONFIGS = {
+    "dossiers": {"primary_key": "uid"},
+    "articles": {"primary_key": "id"},
+    "amendements": {"primary_key": "uid"},
+}

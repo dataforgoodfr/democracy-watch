@@ -99,16 +99,15 @@ class MeilisearchManager:
         all_indexes = self.client.get_indexes()
         existing_uids = {idx.uid for idx in all_indexes["results"]}
 
-        for cfg in INDEX_CONFIGS:
-            index_name = cfg["name"]
+        for index_name, params in INDEX_CONFIGS.items():
             if index_name in existing_uids:
                 print(f'Index "{index_name}" already exists.')
             else:
                 print(f'Creating index "{index_name}"...')
-                task = self.client.create_index(index_name, {"primaryKey": cfg["primary_key"]})
+                task = self.client.create_index(index_name, {"primaryKey": params["primary_key"]})
                 self.client.wait_for_task(task.task_uid)
 
-    def create_index_dossiers(self, index_name: str) -> TaskInfo:
+    def _index_dossiers(self, index_name: str = "dossiers") -> TaskInfo:
         """
         Lance l'indexage des dossiers à partir d'un nom d'index et primary key 'uid'.
 
@@ -116,15 +115,15 @@ class MeilisearchManager:
             index_name: Nom de l'index
 
         Returns:
-            info: Information sur la tâche d'indexation
+            task: Information sur la tâche d'indexation
         """
+        self.ensure_indexes()
         data = self.data_collector.collect_dossiers()
-        info = self.client.index(index_name).add_documents(data)
-        print(info)
+        task = self.client.index(index_name).add_documents(data)
 
-        return info
+        return task
 
-    def create_index_articles(self, index_name: str) -> TaskInfo:
+    def _index_articles(self, index_name: str = "articles") -> TaskInfo:
         """
         Lance l'indexage des dossiers à partir d'un nom d'index et primary key 'id'.
 
@@ -132,15 +131,17 @@ class MeilisearchManager:
             index_name: Nom de l'index
 
         Returns:
-            info: Information sur la tâche d'indexation
+            task: Information sur la tâche d'indexation
         """
+        self.ensure_indexes()
         data = self.data_collector.collect_articles()
-        info = self.client.index(index_name).add_documents(data)
-        print(info)
+        task = self.client.index(index_name).add_documents(data)
 
-        return info
+        return task
 
-    def create_index_amendements(self, index_name: str, batch_size: int = 10_000) -> list[TaskInfo]:
+    def _index_amendements(
+        self, index_name: str = "amendements", batch_size: int = 10_000
+    ) -> list[TaskInfo]:
         """
         Lance l'indexage en batch des amendements à partir d'un nom d'index et primary key 'uid'
 
@@ -149,18 +150,19 @@ class MeilisearchManager:
             batach_size: Taille du batch pour l'indexage
 
         Returns:
-            info: Liste des information sur la tâche d'indexation
+            list_tasks: Liste des information sur la tâche d'indexation
         """
-        list_info = []
+        self.ensure_indexes()
+        list_tasks = []
         index = self.client.index(index_name)
         data = self.data_collector.collect_amendements()
         for i in tqdm(range(0, len(data), batch_size), desc="Batches"):
             batch = data[i : i + batch_size]
-            info = index.add_documents(batch)
-            list_info.append(info)
-            print(f"Batch [{i}:{i + len(batch)}] -> {info}")
+            task = index.add_documents(batch)
+            list_tasks.append(task)
+            print(f"Batch [{i}:{i + len(batch)}] -> {task}")
 
-        return list_info
+        return list_tasks
 
     def search_index(self, index_name: str, query: str) -> list[dict[str, Any]]:
         """
