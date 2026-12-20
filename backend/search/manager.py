@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 from meilisearch.models.task import Task, TaskInfo
 from tqdm import tqdm
 
+from backend.search.constants import INDEX_CONFIGS
 from backend.search.data_collector import DataCollectorDuckDb
 
 load_dotenv()
@@ -18,8 +19,8 @@ class TaskSelection(Enum):
 
 
 class MeilisearchApiKeySelection(Enum):
-    INDEX = "ADMIN_KEY"
-    SEARCH = "SEARCH_KEY"
+    INDEX = "MEILISEARCH_INDEX_KEY"
+    SEARCH = "MEILISEARCH_SEARCH_KEY"
 
 
 task = TaskSelection.INDEX
@@ -84,6 +85,29 @@ class MeilisearchManager:
         """
         return self.client.get_task(task_uid)
 
+    def ensure_indexes(self):
+        """
+        Permet de vérifier et de créer des index s'ils n'existent pas avec le nom et la primary
+        key configurédans le fichier constants.py.
+
+        Arguments:
+            None
+
+        Returns:
+            None
+        """
+        all_indexes = self.client.get_indexes()
+        existing_uids = {idx.uid for idx in all_indexes["results"]}
+
+        for cfg in INDEX_CONFIGS:
+            index_name = cfg["name"]
+            if index_name in existing_uids:
+                print(f'Index "{index_name}" already exists.')
+            else:
+                print(f'Creating index "{index_name}"...')
+                task = self.client.create_index(index_name, {"primaryKey": cfg["primary_key"]})
+                self.client.wait_for_task(task.task_uid)
+
     def create_index_dossiers(self, index_name: str) -> TaskInfo:
         """
         Lance l'indexage des dossiers à partir d'un nom d'index et primary key 'uid'.
@@ -95,7 +119,7 @@ class MeilisearchManager:
             info: Information sur la tâche d'indexation
         """
         data = self.data_collector.collect_dossiers()
-        info = self.client.index(index_name).add_documents(data, primary_key="uid")
+        info = self.client.index(index_name).add_documents(data)
         print(info)
 
         return info
@@ -111,7 +135,7 @@ class MeilisearchManager:
             info: Information sur la tâche d'indexation
         """
         data = self.data_collector.collect_articles()
-        info = self.client.index(index_name).add_documents(data, primary_key="id")
+        info = self.client.index(index_name).add_documents(data)
         print(info)
 
         return info
@@ -132,7 +156,7 @@ class MeilisearchManager:
         data = self.data_collector.collect_amendements()
         for i in tqdm(range(0, len(data), batch_size), desc="Batches"):
             batch = data[i : i + batch_size]
-            info = index.add_documents(batch, primary_key="uid")
+            info = index.add_documents(batch)
             list_info.append(info)
             print(f"Batch [{i}:{i + len(batch)}] -> {info}")
 
