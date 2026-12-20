@@ -180,6 +180,8 @@ class MeilisearchManager:
 
 
 if __name__ == "__main__":
+    # uv run --with "duckdb==2.0.1" python -m backend.search.manager
+
     from dotenv import load_dotenv
 
     from pipeline.commit.ducklake.lake import connect
@@ -187,9 +189,8 @@ if __name__ == "__main__":
     load_dotenv()
     conn = connect()
     data_collector = DataCollectorDuckDb(conn)
-    task = TaskSelection.INDEX
+    task = TaskSelection.SEARCH
     manager = MeilisearchManager(task, data_collector)
-    # print(manager.get_status_task(107))
-    # info = manager.create_index_dossiers("dossiers_newdata")
-    res = manager.search_index(index_name="articles_newdata", query="agriculture")
+    # task = manager._index_amendements()
+    res = manager.search_index(index_name="amendements", query="jeux vidéos")
     print(res[0])
