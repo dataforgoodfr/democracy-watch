@@ -31,12 +31,21 @@ class DataCollectorDuckDb:
         query = """
         SELECT
             uid,
+            legislature,
             procedure,
-            CAST(statut AS VARCHAR) AS statut,
-            CAST(denouement AS VARCHAR) AS denouement,
-            strftime(date_depot, '%Y-%m-%d')AS date_depot,
-            strftime(date_denouement, '%Y-%m-%d')AS date_denouement
-        FROM dossiers
+            titre,
+            statut,
+            denouement,
+            derniere_decision,
+            commission_saisie_au_fond_libelle,
+            etape_libelle,
+            expose_des_motifs,
+            date_depot,
+            date_dernier_acte,
+            date_prochain_acte,
+            date_promulgation,
+            source
+        FROM dossiers;
         """
 
         return query
@@ -53,10 +62,12 @@ class DataCollectorDuckDb:
         """
         query = """
         SELECT
-            id,
+            document_uid,
+            item_id,
             libelle,
+            supprime,
             contenu
-        FROM articles
+        FROM articles;
         """
 
         return query
@@ -94,7 +105,7 @@ class DataCollectorDuckDb:
             a.source
             FROM amendements AS a
         LEFT JOIN personnes AS p
-        ON a.auteur_uid = p.uid
+        ON a.auteur_uid = p.uid;
         """
 
         return query
@@ -160,9 +171,7 @@ if __name__ == "__main__":
 
     load_dotenv()
 
-    con = connect()
-    con.sql("SELECT * FROM lake.dw_canutes.amendements LIMIT 10").show()
-
-    # data_collector = DataCollectorDuckDb(conn)
-    # dossiers = data_collector.collect_dossiers()
-    # print(dossiers[0])
+    conn = connect()
+    data_collector = DataCollectorDuckDb(conn)
+    dossiers = data_collector.collect_dossiers()
+    print(dossiers[0])
