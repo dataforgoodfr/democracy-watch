@@ -183,3 +183,6 @@ output/
 
 # Cache et corpus construits par projection/eval/corpus.py
 projection/eval/donnees/
+
+# Bundles du pont de l'algorithme leximpact
+projection/algorithms/leximpact/.build/

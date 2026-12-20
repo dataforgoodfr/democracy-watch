@@ -15,6 +15,7 @@ import argparse
 import dataclasses
 import inspect
 import json
+import sys
 from pathlib import Path
 
 from projection.algorithms import PRODUCTION, Algorithm, all_algorithms
@@ -42,7 +43,8 @@ def misplaced(algorithm: Algorithm) -> bool:
 
 
 def select(names: list[str]) -> list[Algorithm]:
-    """Les algorithmes nommés, dans l'ordre et sans doublon, tous si aucun."""
+    """Les algorithmes nommés, dans l'ordre et sans doublon, tous si aucun. Sans nom, les
+    algorithmes indisponibles (Algorithm.unavailable) sont sautés ; nommés, ils sont refusés."""
     available = {algorithm.name: algorithm for algorithm in all_algorithms()}
     unknown = [name for name in names if name not in available]
     if unknown:
@@ -54,7 +56,16 @@ def select(names: list[str]) -> list[Algorithm]:
             f"Algorithms not in their own folder: {wrong}. "
             "Each algorithm lives in projection/algorithms/<name>/."
         )
-    return chosen
+    ready = []
+    for algorithm in chosen:
+        reason = algorithm.unavailable()
+        if reason is None:
+            ready.append(algorithm)
+        elif names:
+            raise SystemExit(f"Algorithm {algorithm.name} cannot run: {reason}.")
+        else:
+            print(f"Skipped {algorithm.name}: {reason}.", file=sys.stderr)
+    return ready
 
 
 def load_steps(split: str) -> list[Step]:

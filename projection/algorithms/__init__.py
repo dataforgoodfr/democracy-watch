@@ -10,8 +10,9 @@ from projection.algorithms.engine import Engine
 from projection.algorithms.identity import Identity
 from projection.algorithms.regex_v0 import RegexV0
 from projection.algorithms.regex_v1 import RegexV1
+from projection.algorithms.leximpact import Leximpact
 
 # L'algorithme de prod : le score à battre.
 PRODUCTION = "identity"
 
-__all__ = ["PRODUCTION", "Algorithm", "Engine", "Identity", "RegexV0", "RegexV1", "all_algorithms"]
+__all__ = ["PRODUCTION", "Algorithm", "Engine", "Identity", "RegexV0", "RegexV1", "Leximpact", "all_algorithms"]
