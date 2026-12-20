@@ -132,7 +132,7 @@ class MeilisearchManager:
         data = self.data_collector.collect_amendements()
         for i in tqdm(range(0, len(data), batch_size), desc="Batches"):
             batch = data[i : i + batch_size]
-            info = index.add_documents(batch)
+            info = index.add_documents(batch, primary_key="uid")
             list_info.append(info)
             print(f"Batch [{i}:{i + len(batch)}] -> {info}")
 
@@ -163,6 +163,7 @@ if __name__ == "__main__":
     data_collector = DataCollectorDuckDb(conn)
     task = TaskSelection.INDEX
     manager = MeilisearchManager(task, data_collector)
-    info = manager.create_index_dossiers("dossiers_new")
-    res = manager.search_index(index_name="dossiers_new", query="agriculture")
+    # print(manager.get_status_task(107))
+    # info = manager.create_index_dossiers("dossiers_newdata")
+    res = manager.search_index(index_name="articles_newdata", query="agriculture")
     print(res[0])

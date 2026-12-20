@@ -149,6 +149,7 @@ class DataCollectorDuckDb:
         query = self.query_articles()
         data = self.conn.execute(query).fetchdf()
         df = data.where(pd.notna(data), "")
+        df["id"] = range(len(df))
 
         return df.to_dict("records")
 
@@ -165,6 +166,8 @@ class DataCollectorDuckDb:
         """
         query = self.query_amendements()
         data = self.conn.execute(query).fetchdf()
+        date_cols = ["date_depot", "date_denouement"]
+        data = DataCollectorDuckDb.datetime_transformer(data, date_cols)
         df = data.where(pd.notna(data), "")
 
         return df.to_dict("records")
@@ -188,5 +191,5 @@ if __name__ == "__main__":
 
     conn = connect()
     data_collector = DataCollectorDuckDb(conn)
-    res = data_collector.collect_dossiers()
+    res = data_collector.collect_articles()
     print(res[0])
