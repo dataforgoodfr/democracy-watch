@@ -45,7 +45,7 @@ class DataCollectorDuckDb:
             date_prochain_acte,
             date_promulgation,
             source
-        FROM dossiers;
+        FROM lake.dw_canutes.dossiers;
         """
 
         return query
@@ -67,7 +67,7 @@ class DataCollectorDuckDb:
             libelle,
             supprime,
             contenu
-        FROM articles;
+        FROM lake.dw_canutes.articles;
         """
 
         return query
@@ -103,8 +103,8 @@ class DataCollectorDuckDb:
             p.nom as auteur_nom,
             p.prenom as auteur_prenom,
             a.source
-            FROM amendements AS a
-        LEFT JOIN personnes AS p
+            FROM lake.dw_canutes.amendements AS a
+        LEFT JOIN lake.dw_canutes.personnes AS p
         ON a.auteur_uid = p.uid;
         """
 
@@ -173,5 +173,5 @@ if __name__ == "__main__":
 
     conn = connect()
     data_collector = DataCollectorDuckDb(conn)
-    dossiers = data_collector.collect_dossiers()
-    print(dossiers[0])
+    res = data_collector.collect_amendements()
+    print(res[0])
