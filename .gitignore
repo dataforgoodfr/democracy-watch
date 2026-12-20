@@ -1,4 +1,6 @@
 .env
+backend/search/testt.py
+backend/search/__marimo__
 # From https://github.com/github/gitignore/blob/main/Python.gitignore
 # Byte-compiled / optimized / DLL files
 __pycache__/
