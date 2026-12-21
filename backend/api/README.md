@@ -46,7 +46,8 @@ au démarrage :  lake.dw_canutes ──► memory.tricoteuses_src
 
 - Démarrer : `uv run uvicorn backend.api.app.main:app --reload`.
 - Tester : `uv run pytest` (inclut les tests API).
-- Contrat généré : `/openapi.json` (OpenAPI 3.1) ; interface : `/docs`.
+- Contrat généré : `/openapi.json` (OpenAPI 3.1) ; interface : `/docs`. Export sans serveur :
+  `uv run python -m backend.api.scripts.export_openapi > openapi.json`.
 - Image : `docker build -f backend/api/Dockerfile .` depuis la racine du dépôt.
 
 ## Docker et Make

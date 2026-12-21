@@ -248,4 +248,11 @@ Plutôt que de recopier les types, les générer depuis le contrat :
 npx openapi-typescript http://127.0.0.1:8000/openapi.json -o types/dw-api.d.ts
 ```
 
+Sans serveur, depuis la racine du dépôt (lit le code, pas les données) :
+
+```sh
+uv run python -m backend.api.scripts.export_openapi > openapi.json
+npx openapi-typescript openapi.json -o types/dw-api.d.ts
+```
+
 Regénérer après chaque changement d'API : la v0 peut encore évoluer.
