@@ -1,5 +1,5 @@
 # CI backend & pipeline : lint (ruff, sqruff), types (ty), tests (pytest) et dry-run SQL DuckDB.
-# Se déclenche uniquement sur les PR touchant backend/, pipeline/ ou projection/.
+# Se déclenche uniquement sur les PR touchant backend/, pipeline/, projection/ ou les dépendances.
 name: "CI : backend"
 
 on:
@@ -9,6 +9,8 @@ on:
       - "pipeline/**"
       - "projection/**"
       - ".sqruff"
+      - "pyproject.toml"
+      - "uv.lock"
       - ".github/workflows/ci-backend.yml"
   push:
     branches: [main]
@@ -17,6 +19,8 @@ on:
       - "pipeline/**"
       - "projection/**"
       - ".sqruff"
+      - "pyproject.toml"
+      - "uv.lock"
       - ".github/workflows/ci-backend.yml"
 
 permissions:
