@@ -32,10 +32,7 @@ def check_data(config: Settings) -> str:
 async def run(config: Settings) -> int:
     """Lance chaque vérification et affiche son résultat ; renvoie le code de sortie."""
     failed = False
-    checks = (
-        ("Données", lambda config: asyncio.to_thread(check_data, config)),
-        # ("Meilisearch", check_meilisearch),
-    )
+    checks = (("Données", lambda config: asyncio.to_thread(check_data, config)),)
     for name, check in checks:
         # Chaque échec est rapporté sans interrompre les autres vérifications.
         try:

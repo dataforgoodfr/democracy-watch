@@ -27,7 +27,6 @@ def create_app(config: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         app.state.database = None
-        # app.state.meili = None
         try:
             if config.DATA_PATH or config.DUCKLAKE_DATA_PATH:
                 # L'ouverture lit le catalogue, éventuellement sur S3 : hors de la boucle.

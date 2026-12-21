@@ -68,7 +68,9 @@ async def client(application):
 
 
 @pytest.fixture
-def database(application, seeded_database, monkeypatch):
+def database(application, seeded_database):
     """Branche la base synthétique à l'application, à la place de DATA_PATH."""
-    monkeypatch.setattr(application.state, "database", seeded_database)
-    return seeded_database
+    application.state.database = seeded_database
+    yield seeded_database
+    # Débrancher avant l'arrêt de l'application : elle fermerait la base partagée.
+    application.state.database = None

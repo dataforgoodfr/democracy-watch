@@ -12,8 +12,7 @@ from unittest.mock import Mock
 import pytest
 
 from backend.api.app import main
-from backend.api.app.schemas import Page
-from backend.api.scripts.export_openapi import build_document
+from backend.api.app.core.config import Settings
 
 ROOT = Path(__file__).resolve().parents[1]
 COLLECTIONS = {
@@ -32,64 +31,22 @@ def test_docker_build_excludes_local_credentials():
     assert {".env", ".env.*", ".git/", ".venv/", "build/"}.issubset(patterns)
 
 
-def test_microcks_examples_do_not_access_database_or_export_secrets(monkeypatch):
+def test_openapi_document_does_not_access_database_or_export_secrets(monkeypatch):
     password = token_urlsafe(32)
     monkeypatch.setenv("API_PASSWORD", password)
     monkeypatch.setenv("DATA_PATH", "s3://example.invalid/clair.duckdb")
     engine = Mock(side_effect=AssertionError("Aucun accès DB autorisé"))
     monkeypatch.setattr(main, "open_database", engine)
-    document = build_document()
+    app = main.create_app(Settings(_env_file=None, DATA_PATH=None, API_PASSWORD=None))
+    document = app.openapi()
     assert document["openapi"].startswith("3.1.")
     assert password not in json.dumps(document)
     assert "example.invalid" not in json.dumps(document)
     engine.assert_not_called()
-    examples = {}
     for path, methods in document["paths"].items():
-        operation = methods["get"]
-        content = (
-            operation.get("responses", {})
-            .get("200", {})
-            .get("content", {})
-            .get("application/json", {})
-        )
-        if "examples" in content:
-            examples[path] = content["examples"]["default"]["value"]
         if path in COLLECTIONS:
-            assert operation["security"] == [{"HTTPBearer": []}]
-            for parameter in operation["parameters"]:
-                if parameter["name"] in ("limit", "offset"):
-                    assert (
-                        parameter["examples"]["default"]["value"]
-                        == examples[path][parameter["name"]]
-                    )
-    assert set(examples) == COLLECTIONS | {"/health"}
-    assert examples.pop("/health") == {"status": "ok"}
-    for example in examples.values():
-        page = Page[object].model_validate(example)
-        assert page.items == [] and not page.has_more
-        assert page.limit == 20 and page.offset == 0
-
-
-def test_export_is_json_on_stdout():
-    result = subprocess.run(
-        [
-            "uv",
-            "--no-cache",
-            "run",
-            "--no-sync",
-            "--offline",
-            "python",
-            "-m",
-            "backend.api.scripts.export_openapi",
-        ],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        timeout=20,
-        check=True,
-    )
-    document = json.loads(result.stdout)
-    assert "/api/v0/dossiers" in document["paths"]
+            assert methods["get"]["security"] == [{"HTTPBearer": []}]
+    assert COLLECTIONS.issubset(document["paths"])
 
 
 @pytest.mark.skipif(shutil.which("make") is None, reason="GNU Make indisponible")
@@ -104,7 +61,6 @@ def test_make_docker_workflow_is_explicit_and_non_destructive(compose, directory
             str(ROOT / "Makefile"),
             f"COMPOSE={compose}",
             "docker-up",
-            "microcks-import",
             "docker-down",
         ],
         cwd=directory,
@@ -115,10 +71,7 @@ def test_make_docker_workflow_is_explicit_and_non_destructive(compose, directory
     )
     output = result.stdout
     prefix = f'{compose} --env-file "{ROOT}/.env" -f "{ROOT}/backend/api/docker-compose.yml"'
-    assert f"{prefix} up --build -d --wait api meilisearch microcks" in output
-    assert f'"{ROOT}/backend/api/scripts/prepare_contract.sh" "{ROOT}"' in output
-    assert f"file=@{ROOT}/build/openapi.json;type=application/json" in output
-    assert "http://127.0.0.1:8081/api/artifact/upload?mainArtifact=true" in output
+    assert f"{prefix} up --build -d --wait api" in output
     assert f"{prefix} down" in output
     assert "down -v" not in output
     assert "pre-commit" not in output
@@ -159,7 +112,6 @@ def test_compose_build_sources_resolve_from_compose_directory(tmp_path):
 
 CHECK_PORTS = ROOT / "backend" / "api" / "scripts" / "check_ports.sh"
 OFFER_STOP = ROOT / "backend" / "api" / "scripts" / "offer_stop.sh"
-PREPARE_CONTRACT = ROOT / "backend" / "api" / "scripts" / "prepare_contract.sh"
 LISTENER = (
     "import socket, sys, time\n"
     "s = socket.socket()\n"
@@ -240,8 +192,7 @@ def test_check_ports_stops_process_with_consent(listener, answer):
     ("target", "arguments"),
     [
         ("dev", "8000"),
-        ("docker-up", "--ignore-project api 8000 7700 8081"),
-        ("microcks-up", "--ignore-project api 8081"),
+        ("docker-up", "--ignore-project api 8000"),
     ],
 )
 def test_make_targets_check_ports_first(target, arguments):
@@ -282,8 +233,7 @@ def test_offer_stop_kills_server_with_consent():
     ("target", "arguments", "suffix"),
     [
         ("dev", "--run uv", "--reload"),
-        ("docker-up", "docker-compose", " stop api meilisearch microcks"),
-        ("microcks-up", "docker-compose", " stop microcks"),
+        ("docker-up", "docker-compose", " stop api"),
     ],
 )
 def test_make_server_targets_offer_stop(target, arguments, suffix):
@@ -299,82 +249,12 @@ def test_make_server_targets_offer_stop(target, arguments, suffix):
     assert last.endswith(suffix)
 
 
-FAKE_MAKEFILE = (
-    "openapi:\n"
-    "\tmkdir -p build && echo regenere >> build/openapi.json\n"
-    "microcks-samples:\n"
-    "\tmkdir -p build/microcks && echo extrait >> build/microcks/examples-1.yaml\n"
-)
-
-
-@pytest.fixture
-def fake_root(tmp_path):
-    """Dépôt factice dont les cibles make écrivent des marqueurs, sans uv ni DB."""
-    (tmp_path / "Makefile").write_text(FAKE_MAKEFILE)
-    (tmp_path / "backend" / "api" / "app").mkdir(parents=True)
-    (tmp_path / "backend" / "api" / "app" / "main.py").write_text("")
-    return tmp_path
-
-
-def write_old(path, text):
-    """Crée un fichier daté de deux jours, plus ancien que le code de l'API."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
-    old = path.stat().st_mtime - 2 * 86400
-    os.utime(path, (old, old))
-
-
-@pytest.mark.skipif(shutil.which("make") is None, reason="GNU Make indisponible")
-def test_prepare_contract_generates_missing_contract(fake_root):
-    result = run_script(PREPARE_CONTRACT, str(fake_root))
-    assert result.returncode == 0
-    assert "Contrat absent" in result.stderr
-    assert (fake_root / "build" / "openapi.json").read_text() == "regenere\n"
-    assert result.stdout == "synthetic\n"
-
-
-@pytest.mark.skipif(shutil.which("make") is None, reason="GNU Make indisponible")
-def test_prepare_contract_shows_age_and_keeps_contract_on_refusal(fake_root):
-    contract = fake_root / "build" / "openapi.json"
-    write_old(contract, "ancien\n")
-    result = run_script(PREPARE_CONTRACT, str(fake_root), answer="n\ns")
-    assert result.returncode == 0
-    assert "généré il y a 2 j ; code de l'API modifié depuis" in result.stderr
-    assert contract.read_text() == "ancien\n"
-    assert result.stdout == "synthetic\n"
-
-
-@pytest.mark.skipif(shutil.which("make") is None, reason="GNU Make indisponible")
-def test_prepare_contract_keeps_db_extract_without_terminal(fake_root):
-    write_old(fake_root / "build" / "openapi.json", "ancien\n")
-    samples = fake_root / "build" / "microcks" / "examples-1.yaml"
-    write_old(samples, "ancien\n")
-    result = run_script(PREPARE_CONTRACT, str(fake_root))
-    assert result.returncode == 0
-    assert "1 fichiers" in result.stderr and "extrait il y a 2 j" in result.stderr
-    assert (fake_root / "build" / "openapi.json").read_text() == "ancien\nregenere\n"
-    assert samples.read_text() == "ancien\n"
-    assert result.stdout == "db\n"
-
-
-@pytest.mark.skipif(shutil.which("make") is None, reason="GNU Make indisponible")
-@pytest.mark.parametrize(("answer", "expected"), [("s", "synthetic\n"), ("r", "db\n")])
-def test_prepare_contract_asks_for_example_source(fake_root, answer, expected):
-    write_old(fake_root / "build" / "openapi.json", "ancien\n")
-    result = run_script(PREPARE_CONTRACT, str(fake_root), answer=f"n\n{answer}")
-    assert result.returncode == 0
-    assert result.stdout == expected
-    samples = fake_root / "build" / "microcks" / "examples-1.yaml"
-    assert samples.exists() is (answer == "r")
-
-
 @pytest.mark.skipif(shutil.which("make") is None, reason="GNU Make indisponible")
 @pytest.mark.parametrize(
     ("target", "command"),
     [
         ("dev", "uvicorn backend.api.app.main:app"),
         ("check-connections", "python -m backend.api.scripts.check_connections"),
-        ("microcks-samples", "python -m backend.api.scripts.export_microcks_samples"),
     ],
 )
 def test_make_env_targets_load_env_file_through_uv(target, command):
@@ -386,7 +266,8 @@ def test_make_env_targets_load_env_file_through_uv(target, command):
         timeout=5,
         check=True,
     )
-    assert f'run --env-file "{ROOT}/.env" {command}' in result.stdout
+    # uv casse les chemins --env-file avec espaces : le Makefile passe un chemin relatif.
+    assert f"run --env-file .env {command}" in result.stdout
 
 
 @pytest.mark.skipif(shutil.which("make") is None, reason="GNU Make indisponible")

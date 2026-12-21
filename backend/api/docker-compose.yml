@@ -23,17 +23,18 @@ services:
     ports:
       - "8080:8080"
 
-  meilisearch:
-    image: getmeili/meilisearch:v1.15.2
-    container_name: democracy_watch_meilisearch
-    environment:
-      MEILI_ENV: development
-      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-}
-      MEILI_NO_ANALYTICS: "true"
-    ports:
-      - "127.0.0.1:7700:7700"
-    volumes:
-      - meili_data:/meili_data
+  # Recherche hors périmètre pour l'instant.
+  # meilisearch:
+  #   image: getmeili/meilisearch:v1.15.2
+  #   container_name: democracy_watch_meilisearch
+  #   environment:
+  #     MEILI_ENV: development
+  #     MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-}
+  #     MEILI_NO_ANALYTICS: "true"
+  #   ports:
+  #     - "127.0.0.1:7700:7700"
+  #   volumes:
+  #     - meili_data:/meili_data
 
   api:
     build:
@@ -56,8 +57,8 @@ services:
       DUCKLAKE_PG_USER: ${DUCKLAKE_PG_USER:-}
       DUCKLAKE_PG_PASSWORD: ${DUCKLAKE_PG_PASSWORD:-}
       API_PASSWORD: ${API_PASSWORD:-}
-      MEILISEARCH_URL: http://meilisearch:7700
-      MEILISEARCH_API_KEY: ${MEILISEARCH_API_KEY:-}
+      # MEILISEARCH_URL: http://meilisearch:7700
+      # MEILISEARCH_API_KEY: ${MEILISEARCH_API_KEY:-}
     volumes:
       # Base locale : même chemin relatif (DATA_PATH) que hors Docker.
       - ../source_data:/app/backend/source_data:ro
@@ -72,15 +73,6 @@ services:
       retries: 12
       start_period: 10s
 
-  microcks:
-    image: quay.io/microcks/microcks-uber:1.15.0-native
-    environment:
-      # Exemples réels (make microcks-samples) : fichiers de ~3 Mo, au-delà de la limite par défaut.
-      SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE: 10MB
-      SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE: 10MB
-    ports:
-      - "127.0.0.1:8081:8080"
-
 volumes:
   postgres_data:
-  meili_data:
+  # meili_data:

@@ -25,6 +25,33 @@ from .textes.adapter import VIEW as TEXTES
 
 # Schéma du modèle, généré par `make model-types`.
 MODEL_SCHEMA = Path(__file__).with_name("model_schema.sql")
+# Adaptateurs temporaires brut -> modèle : temp_overlay_tricoteuses/<provider>/<table>.sql,
+# utilisés quand le schéma du lac ne suit pas le modèle (ex. dw_canutes brut).
+ADAPTERS = Path(__file__).with_name("temp_overlay_tricoteuses")
+# Vues `memory.<schema>._id_<table>` : correspondance uid -> id entier entre tables brutes.
+ID_MAPS = {
+    "organes": "SELECT uid, row_number() OVER (ORDER BY uid)::INTEGER AS id "
+    "FROM lake.{source}.organes",
+    "dossiers": "SELECT uid, row_number() OVER (ORDER BY uid)::INTEGER AS id "
+    "FROM lake.{source}.dossiers",
+    "textes": "SELECT uid, row_number() OVER (ORDER BY uid)::INTEGER AS id "
+    "FROM lake.{source}.textes",
+    "personnes": "SELECT uid, row_number() OVER (ORDER BY uid)::INTEGER AS id "
+    "FROM lake.{source}.personnes",
+    "amendements": "SELECT uid, row_number() OVER (ORDER BY uid)::INTEGER AS id "
+    "FROM lake.{source}.amendements",
+    "articles": "SELECT document_uid, item_id, upper(numero) AS numero_norm, "
+    "row_number() OVER (ORDER BY document_uid, item_id)::INTEGER AS id "
+    "FROM lake.{source}.articles",
+}
+# Tables brutes lues par chaque adaptateur (en plus de la table elle-même).
+ADAPTER_DEPS = {
+    "dossiers": {"organes"},
+    "textes": {"dossiers"},
+    "articles": {"textes"},
+    "groupes_politiques": {"organes"},
+    "amendements": {"dossiers", "textes", "articles", "organes", "personnes"},
+}
 # Tables du modèle lues par les routes.
 TABLES = (
     "dossiers",
@@ -58,17 +85,38 @@ def columns(db: duckdb.DuckDBPyConnection, catalog: str, schema: str) -> dict[st
     return found
 
 
-def create_views(db: duckdb.DuckDBPyConnection, schema: str, source: str | None) -> None:
+def create_views(
+    db: duckdb.DuckDBPyConnection, schema: str, source: str | None, provider: str = ""
+) -> None:
     """Schéma `memory.<schema>` sur les tables de `lake.<source>`.
 
-    `clair` doit être complet ; un autre provider incomplet est servi vide pour la table en cause.
+    `clair` doit être complet ; un autre provider incomplet est servi vide pour la table en cause,
+    sauf si un adaptateur `temp_overlay_tricoteuses/<provider>/<table>.sql` sait lire le schéma brut.
     Les vues à jointure interne signalent les lignes qu'elles écartent.
     """
     model = columns(db, "memory", "main")
     published = columns(db, "lake", source) if source else {}
+    adapter_dir = ADAPTERS / provider
+    has_adapters = adapter_dir.is_dir()
     db.execute(f"CREATE SCHEMA memory.{schema}")
+    if has_adapters:
+        for name, sql in ID_MAPS.items():
+            if name in published:
+                db.execute(
+                    f"CREATE VIEW memory.{schema}._id_{name} AS {sql.format(source=source)}"
+                )
     for table in TABLES:
         missing = model[table] - published.get(table, set())
+        adapter = adapter_dir / f"{table}.sql" if has_adapters else None
+        if missing and adapter and adapter.exists() and (
+            {table} | ADAPTER_DEPS.get(table, set()) <= set(published)
+        ):
+            sql = adapter.read_text().format(schema=schema, source=source)
+            db.execute(f"CREATE VIEW memory.{schema}.{table} AS {sql}")
+            uncovered = model[table] - columns(db, "memory", schema)[table]
+            if uncovered:
+                raise RuntimeError(f"adaptateur {adapter} incomplet : {sorted(uncovered)}")
+            continue
         origin = f"lake.{source}.{table}"
         if missing:
             if schema == FALLBACK_PROVIDER:
@@ -192,7 +240,7 @@ def open_database(config: Settings) -> duckdb.DuckDBPyConnection:
         for provider, source in sources.items():
             # Un provider avec repli est construit dans un schéma interne « _src ».
             schema = provider if provider == FALLBACK_PROVIDER else f"{provider}_src"
-            create_views(connection, schema, source)
+            create_views(connection, schema, source, provider)
         for provider in PROVIDERS:
             if provider != FALLBACK_PROVIDER:
                 create_fallback_views(connection, provider, f"{provider}_src", FALLBACK_PROVIDER)

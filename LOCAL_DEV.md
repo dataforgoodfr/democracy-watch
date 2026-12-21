@@ -35,7 +35,6 @@ Puis compléter `.env` (ignoré par git, ne jamais le committer) :
 | `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_ACCESS_SECRET_KEY` | Bucket S3 privé ; vides pour une lecture anonyme |
 | `PGHOST`…`PGPASSWORD`, `DATABASE_URL` | Base Postgres partagée, hors API (scripts, notebooks) |
 | `API_PASSWORD` | Mot de passe partagé de l'API v0 ; sans lui, `/api/v0/*` répond `503` |
-| `MEILISEARCH_URL`, `MEILISEARCH_API_KEY` | Meilisearch ; en local, la clé maître de `MEILI_MASTER_KEY` |
 
 Les commandes `make` passent le `.env` à `uv run --env-file`, qui résout les références
 comme `$PGUSER` dans `DATABASE_URL`. Sans `.env`, elles échouent avec
@@ -47,11 +46,11 @@ comme `$PGUSER` dans `DATABASE_URL`. Sans `.env`, elles échouent avec
 make check-connections
 ```
 
-Lecture seule : ouverture de `DATA_PATH` (ou du lac) et décompte des dossiers, puis `/health` et `/version` sur Meilisearch
-(ce dernier valide la clé). Chaque service affiche `OK` ou `ÉCHEC` avec la cause ; la commande
-échoue si l'un des deux est inaccessible. Aucun secret n'est affiché.
+Lecture seule : ouverture de `DATA_PATH` (ou du lac) et décompte des dossiers. Le service affiche
+`OK` ou `ÉCHEC` avec la cause ; la commande échoue si la source est inaccessible. Aucun secret
+n'est affiché.
 
-### Lancer l'API : trois façons
+### Lancer l'API : deux façons
 
 **A. En local, sans Docker** (le plus rapide pour coder) :
 
@@ -60,9 +59,7 @@ make dev        # http://127.0.0.1:8000/docs, rechargement à chaque modificatio
 make health     # dans un autre terminal : {"status":"ok"}
 ```
 
-La recherche demande un Meilisearch joignable sur `MEILISEARCH_URL` ; sinon elle répond `503`.
-
-**B. Tout dans Docker** (API + Meilisearch + Microcks) :
+**B. Tout dans Docker** :
 
 ```bash
 make docker-up          # construit et démarre ; propose ensuite d'arrêter (réponse o)
@@ -70,33 +67,15 @@ make docker-logs        # suivre les journaux
 make docker-down        # arrêter, sans supprimer les volumes
 ```
 
-API : <http://127.0.0.1:8000/docs>, Meilisearch : <http://127.0.0.1:7700>,
-Microcks : <http://127.0.0.1:8081>. Meilisearch démarre vide : la recherche répond `503`
-tant que les index ne sont pas créés. Ne pas lancer `make dev` en même temps (même port 8000).
-
-**C. API simulée avec Microcks**, sans accès à la base (utile pour le front) :
-
-```bash
-make microcks-up
-make microcks-import
-```
-
-`microcks-import` affiche l'âge de `build/openapi.json` et propose de le régénérer, puis
-demande quels exemples importer :
-
-- `s` : exemples synthétiques seuls (collections vides, aucune donnée réelle) ;
-- `e` : extrait de la DB déjà présent dans `build/microcks/` ;
-- `r` : nouvel extrait depuis la DB (`make microcks-samples`, lecture seule).
-
-Les extraits contiennent des données réelles : ils restent sous `build/microcks/`, jamais
-dans git. Microcks perd tout au redémarrage : relancer `make microcks-import`.
+API : <http://127.0.0.1:8000/docs>.
+Ne pas lancer `make dev` en même temps (même port 8000).
 
 ### En cas de problème
 
-- **Port occupé** : `dev`, `docker-up` et `microcks-up` vérifient d'abord les ports et
+- **Port occupé** : `dev` et `docker-up` vérifient d'abord les ports et
   proposent d'arrêter le processus ou le conteneur qui les occupe.
-- **`503` sur `/api/v0/*`** : `API_PASSWORD`, `DATA_PATH` (ou `DUCKLAKE_DATA_PATH`) ou `MEILISEARCH_URL` manquant ou
-  service injoignable ; lancer `make check-connections`.
+- **`503` sur `/api/v0/*`** : `API_PASSWORD` ou `DATA_PATH` (ou `DUCKLAKE_DATA_PATH`) manquant ou
+  source injoignable ; lancer `make check-connections`.
 - **`401`** : ajouter l'en-tête `Authorization: Bearer <API_PASSWORD>`.
 - **Avertissement `VIRTUAL_ENV … does not match`** : un autre venv est activé dans le shell ;
   sans gravité, uv utilise `.venv`. `deactivate` le fait disparaître.
@@ -105,7 +84,7 @@ dans git. Microcks perd tout au redémarrage : relancer `make microcks-import`.
 ## 2. Lancer les tests
 
 ```bash
-make test       # pytest, sans base ni Meilisearch
+make test       # pytest, sans base ni service externe
 make lint       # contrôles des hooks sur tout le dépôt
 make check      # lint puis tests : à lancer avant chaque PR (la CI fait de même)
 ```
@@ -114,10 +93,9 @@ Ciblé : `uv run pytest backend/api/tests/test_legislatif.py -k pagination`.
 
 Règles des tests :
 
-- Ils ne touchent jamais la vraie base, Meilisearch ni le `.env` réel.
+- Ils ne touchent jamais la vraie base ni le `.env` réel.
 - Données : base DuckDB au schéma généré `app/model_schema.sql`, remplie par `backend/api/tests/seed.sql`
   (fixture `database` de `backend/api/tests/conftest.py`).
-- Meilisearch et services HTTP : `httpx.MockTransport`.
 - Tests de l'API dans `backend/api/tests/`, outillage commun et scripts dans `tests/`.
 
 ### Hooks et formatage
@@ -179,6 +157,6 @@ Conventions de réponse, pagination et erreurs : [backend/api/README.md](backend
 - Python ≥ 3.14 ; dépendances via `uv add`, jamais `pip install`.
 - Commentaires et docstrings en français ; identifiants en anglais ; noms CLAIR inchangés.
 - Tout nouveau comportement vient avec un test.
-- Jamais d'écriture dans Postgres, la base DuckDB ni Meilisearch : ils sont partagés.
+- Jamais d'écriture dans Postgres ou la base DuckDB : elles sont partagées.
 - Aucun secret, dump ou export dans git.
 - Branche depuis `main`, PR de moins de 400 lignes : voir [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -73,8 +73,11 @@ def lake(tmp_path_factory, compiled_model):
 
 
 @pytest.fixture
-def lake_database(application, lake, monkeypatch):
-    monkeypatch.setattr(application.state, "database", lake)
+def lake_database(application, lake):
+    application.state.database = lake
+    yield
+    # Débrancher avant l'arrêt de l'application : elle fermerait le lac partagé.
+    application.state.database = None
 
 
 async def get(client, path, **params):
