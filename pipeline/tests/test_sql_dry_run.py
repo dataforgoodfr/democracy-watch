@@ -18,9 +18,7 @@ FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 
 # Scripts de référentiel du modèle interne (tables de correspondance statiques)
 # exécutés avant les adaptateurs qui s'y appuient (ex. `amendements.sql` -> `denouement_libelles`).
-REFERENCE_MODEL_SQL = (
-    PIPELINE_SQL_DIR / "model" / "legal" / "denouement_libelles.sql",
-)
+REFERENCE_MODEL_SQL = (PIPELINE_SQL_DIR / "model" / "legal" / "denouement_libelles.sql",)
 # Tables pré-remplies par ces scripts de référentiel (non vides par construction).
 SEEDED_TABLES = {"denouement_libelles"}
 

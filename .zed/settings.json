@@ -1,0 +1,59 @@
+{
+  "languages": {
+    "Python": {
+      "format_on_save": "on",
+      "code_actions_on_format": {
+        "source.fixAll.ruff": true,
+        "source.organizeImports.ruff": true
+      },
+      "formatter": {
+        "language_server": {
+          "name": "ruff"
+        }
+      }
+    },
+    "SQL": {
+      "format_on_save": "on",
+      "formatter": {
+        "language_server": {
+          "name": "sqruff"
+        }
+      }
+    },
+    "JavaScript": {
+      "format_on_save": "on",
+      "formatter": "prettier",
+      "prettier": {
+        "allowed": true
+      }
+    },
+    "TypeScript": {
+      "format_on_save": "on",
+      "formatter": "prettier",
+      "prettier": {
+        "allowed": true
+      }
+    },
+    "Vue.js": {
+      "format_on_save": "on",
+      "formatter": "prettier",
+      "prettier": {
+        "allowed": true
+      }
+    },
+    "CSS": {
+      "format_on_save": "on",
+      "formatter": "prettier",
+      "prettier": {
+        "allowed": true
+      }
+    },
+    "JSON": {
+      "format_on_save": "on",
+      "formatter": "prettier",
+      "prettier": {
+        "allowed": true
+      }
+    }
+  }
+}
