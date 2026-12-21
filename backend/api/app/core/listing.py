@@ -9,11 +9,17 @@ from pydantic import BaseModel
 
 from ..schemas import Count, Page, Pagination
 from .cache import RESPONSES
-from .database import FallbackOpener, fetch_all, fetch_one
+from .database import CURSOR_PROVIDERS, FallbackOpener, fetch_all, fetch_one
 
 
 def scope(db: DuckDBPyConnection) -> str:
-    """Schéma courant du curseur : le provider, qui fait partie de la clé de cache."""
+    """Provider du curseur, qui fait partie de la clé de cache.
+
+    Connu à l'ouverture du curseur ; une requête n'est faite que pour un curseur ouvert ailleurs.
+    """
+    provider = CURSOR_PROVIDERS.get(db)
+    if provider is not None:
+        return provider
     row = db.execute("SELECT current_schema()").fetchone()
     return row[0] if row else ""
 

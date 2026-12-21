@@ -4,11 +4,15 @@ import logging
 from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager
 from typing import Annotated, Any, Literal
+from weakref import WeakKeyDictionary
 
 import duckdb
 from fastapi import Depends, HTTPException, Request
 
 logger = logging.getLogger(__name__)
+
+# Provider de chaque curseur ouvert : la clé de cache en dépend, sans requête pour le savoir.
+CURSOR_PROVIDERS: WeakKeyDictionary[duckdb.DuckDBPyConnection, str] = WeakKeyDictionary()
 
 SourceProvider = Literal["clair", "tricoteuses"]
 # Provider de l'API -> schéma du lac (« canutes » reste le nom côté pipeline et lac).
@@ -35,6 +39,7 @@ def open_cursor(request: Request, provider: SourceProvider) -> Generator[duckdb.
     try:
         # Valeur limitée aux littéraux de SourceProvider : un schéma ne se paramètre pas.
         cursor.execute(f"USE memory.{provider}")
+        CURSOR_PROVIDERS[cursor] = provider
         yield cursor
     except duckdb.Error as error:
         # E/S, S3, transaction, connexion ; DuckLake lève aussi d'autres classes quand son

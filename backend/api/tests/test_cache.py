@@ -1,9 +1,15 @@
 """Cache des réponses : durée de vie, taille, ce qui n'est jamais conservé, clés par provider."""
 
+from typing import Any, cast
+
+import duckdb
 import pytest
 
 from backend.api.app.core import cache as cache_module
+from backend.api.app.core import listing
 from backend.api.app.core.cache import LONG_FACTOR, RESPONSES, ResponseCache
+from backend.api.app.core.database import CURSOR_PROVIDERS
+from backend.api.app.core.listing import scope
 
 API = "/api/v0"
 
@@ -152,3 +158,28 @@ async def test_empty_list_is_not_cached(client, database):
     url = API + "/articles?code_dossier=DLR5L17N2"
     assert (await client.get(url)).json()["items"] == []
     assert not RESPONSES._items or all("DLR5L17N2" not in repr(key) for key in RESPONSES._items)
+
+
+async def test_cache_hit_runs_no_data_query(client, database, monkeypatch):
+    path = API + "/dossiers/DLR5L17N1"
+    assert (await client.get(path)).status_code == 200
+    executed = []
+    monkeypatch.setattr(listing, "fetch_one", lambda *args, **kwargs: executed.append(args))
+    assert (await client.get(path)).status_code == 200
+    assert executed == []
+
+
+def test_scope_reads_the_provider_without_a_query():
+    class Cursor:
+        def execute(self, *_):
+            raise AssertionError("aucune requête attendue")
+
+    cursor = cast("Any", Cursor())
+    CURSOR_PROVIDERS[cursor] = "clair"
+    assert scope(cursor) == "clair"
+
+
+def test_scope_queries_only_a_cursor_opened_elsewhere():
+    with duckdb.connect() as connection:
+        connection.execute("CREATE SCHEMA tricoteuses; USE tricoteuses")
+        assert scope(connection) == "tricoteuses"
