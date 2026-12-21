@@ -11,5 +11,5 @@ class SearchSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="MEILISEARCH_")
 
     url: HttpUrl = HttpUrl("http://localhost:7700")
-    api_key: SecretStr | None = None
+    search_key: SecretStr | None = None
     index: str = "amendements"

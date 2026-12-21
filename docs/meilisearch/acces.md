@@ -8,9 +8,23 @@ Ses manifestes ne sont pas dans ce dépôt : ils sont dans le dépôt de la plat
 (Forgejo), dossier `apps-projets/projet-democracy-watch/meilisearch/`. Toute modification passe
 par une pull request sur ce dépôt, relue et mergée par l'équipe plateforme.
 
+## Les clés
+
+On n'utilise pas la master key au quotidien : chaque usage a sa clé, limitée à ce dont il a
+besoin. Chaque clé est une note de la collection Vaultwarden Dev du projet, synchronisée en
+Secret du namespace.
+
+| Usage | Variable | Secret | Droits |
+|---|---|---|---|
+| Indexation | `MEILISEARCH_INDEX_KEY` | `meilisearch-indexation` | documents, index, réglages et tâches sur `dossiers*`, `articles*`, `amendements*` |
+| Recherche (API) | `MEILISEARCH_SEARCH_KEY` | `meilisearch-recherche` | `search` sur `dossiers`, `articles`, `amendements` |
+| Administration | `MEILI_MASTER_KEY` | `meilisearch` | tous les droits, y compris sur les clés |
+
+Le `*` de la clé d'indexation couvre les index temporaires du swap.
+
 > [!WARNING]
-> La master key donne tous les droits sur l'instance : créer, modifier et supprimer les index.
-> Ne la copiez nulle part ailleurs que dans votre `.env`.
+> La master key donne tous les droits sur l'instance : créer, modifier et supprimer les index
+> et les clés. Elle ne sert qu'à l'administration ; ne la copiez pas dans votre `.env`.
 
 ## Prérequis
 
@@ -25,12 +39,14 @@ Les mêmes que pour le DuckLake : voir [Prérequis](../ducklake/lecture.md#prér
 kubectl port-forward svc/meilisearch 7700:7700
 ```
 
-**2. Charger la clé**, dans un autre terminal. Elle vient du Secret `meilisearch` du namespace,
-copié depuis la collection Vaultwarden Dev du projet.
+**2. Charger la clé** dont vous avez besoin, dans un autre terminal :
 
 ```bash
 export MEILISEARCH_URL=http://localhost:7700
-export MEILISEARCH_API_KEY=$(kubectl get secret meilisearch -o jsonpath='{.data.MEILI_MASTER_KEY}' | base64 -d)
+# indexation
+export MEILISEARCH_INDEX_KEY=$(kubectl get secret meilisearch-indexation -o jsonpath='{.data.MEILISEARCH_INDEX_KEY}' | base64 -d)
+# recherche
+export MEILISEARCH_SEARCH_KEY=$(kubectl get secret meilisearch-recherche -o jsonpath='{.data.MEILISEARCH_SEARCH_KEY}' | base64 -d)
 ```
 
 Vous pouvez aussi copier ces valeurs dans votre `.env` (ignoré par git, cf. `.env.example`).
@@ -40,5 +56,5 @@ Vous pouvez aussi copier ces valeurs dans votre `.env` (ignoré par git, cf. `.e
 ```bash
 curl -s $MEILISEARCH_URL/health
 # {"status":"available"}
-curl -s -H "Authorization: Bearer $MEILISEARCH_API_KEY" $MEILISEARCH_URL/indexes
+curl -s -H "Authorization: Bearer $MEILISEARCH_INDEX_KEY" $MEILISEARCH_URL/indexes
 ```

@@ -2,7 +2,7 @@ import { createPage, setup, url } from '@nuxt/test-utils/e2e'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-describe('recherche', async () => {
+describe('search', async () => {
   await setup({
     rootDir: fileURLToPath(new URL('../..', import.meta.url)),
     browser: true
@@ -12,7 +12,7 @@ describe('recherche', async () => {
     const page = await createPage('/')
     await page.getByTestId('search-input').fill('retraites')
     await page.getByRole('button', { name: 'Rechercher' }).click()
-    await page.waitForURL(url('/recherche?q=retraites'))
+    await page.waitForURL(url('/search?q=retraites'))
     expect(await page.getByTestId('search-query').textContent()).toBe(
       'retraites'
     )
