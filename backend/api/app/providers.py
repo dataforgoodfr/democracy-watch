@@ -179,6 +179,20 @@ def create_s3_secret(db: duckdb.DuckDBPyConnection, config: Settings) -> None:
     db.execute(f"CREATE SECRET (TYPE s3{values})", options)
 
 
+def with_connect_timeout(catalog: str, timeout: int) -> str:
+    """Ajoute `connect_timeout` à un catalogue `ducklake:postgres:<connexion>` s'il n'y est pas.
+
+    Accepte les mots-clés libpq et l'URI ; un catalogue local (fichier) est rendu tel quel.
+    """
+    prefix = "ducklake:postgres:"
+    connection = catalog.removeprefix(prefix).strip()
+    if not catalog.startswith(prefix) or not connection or "connect_timeout" in connection:
+        return catalog
+    if connection.startswith(("postgres://", "postgresql://")):
+        return f"{catalog}{'&' if '?' in connection else '?'}connect_timeout={timeout}"
+    return f"{catalog} connect_timeout={timeout}"
+
+
 def attach_lake(db: duckdb.DuckDBPyConnection, config: Settings) -> None:
     """Catalogue DuckLake en lecture seule, sous le nom `lake`."""
     if config.DUCKLAKE_CATALOG == "ducklake:postgres:":
@@ -191,15 +205,20 @@ def attach_lake(db: duckdb.DuckDBPyConnection, config: Settings) -> None:
             "password": password.get_secret_value() if password else None,
             # Sans délai, un tunnel coupé bloque le démarrage (donc /health) pendant des minutes.
             "connect_timeout": config.DUCKLAKE_PG_CONNECT_TIMEOUT,
+            # Connexion morte (tunnel coupé) détectée par TCP au lieu de bloquer une requête.
+            "keepalives": 1,
+            "keepalives_idle": 10,
+            "keepalives_interval": 5,
+            "keepalives_count": 3,
+            "tcp_user_timeout": 30000,
         }
         # Secret postgres sans nom : le mot de passe reste hors de la chaîne ATTACH.
         options = {name: value for name, value in options.items() if value}
         values = ", ".join(f"{name.upper()} ${name}" for name in options)
         db.execute(f"CREATE SECRET (TYPE postgres, {values})", options)
     data_path = str(config.DUCKLAKE_DATA_PATH).rstrip("/") + "/"
-    db.execute(
-        f"ATTACH {quote(config.DUCKLAKE_CATALOG)} AS lake (DATA_PATH {quote(data_path)}, READ_ONLY)"
-    )
+    catalog = with_connect_timeout(config.DUCKLAKE_CATALOG, config.DUCKLAKE_PG_CONNECT_TIMEOUT)
+    db.execute(f"ATTACH {quote(catalog)} AS lake (DATA_PATH {quote(data_path)}, READ_ONLY)")
 
 
 def open_database(config: Settings) -> duckdb.DuckDBPyConnection:

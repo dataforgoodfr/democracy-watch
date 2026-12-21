@@ -335,3 +335,60 @@ def test_pg_tunnel_restarts_kubectl_when_it_dies(tmp_path):
     )
     assert "tunnel-ok" in result.stdout
     assert len(calls.read_text().splitlines()) == 2
+
+
+def _pg_tunnel_setup(tmp_path):
+    """Copie le script dans une arborescence factice avec un .env local ; renvoie le script."""
+    scripts = tmp_path / "backend" / "api" / "scripts"
+    scripts.mkdir(parents=True)
+    script = scripts / "with_pg_tunnel.sh"
+    shutil.copy(WITH_PG_TUNNEL, script)
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    (tmp_path / ".env").write_text(
+        f"DATA_PATH=\nDUCKLAKE_PG_HOST=localhost\nDUCKLAKE_PG_PORT={port}\n"
+    )
+    return script
+
+
+def test_pg_tunnel_gives_up_when_kubectl_keeps_failing(tmp_path):
+    script = _pg_tunnel_setup(tmp_path)
+    calls = tmp_path / "calls"
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    # kubectl meurt aussitôt à chaque appel (pas connecté, service absent...).
+    (fake / "kubectl").write_text(
+        f"#!/bin/sh\necho x >> '{calls}'\necho 'error: You must be logged in' >&2\nexit 1\n"
+    )
+    (fake / "kubectl").chmod(0o755)
+    env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"}
+    result = subprocess.run(
+        [script, "sh", "-c", "echo commande-lancee"],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=20,
+    )
+    # La commande tourne quand même ; kubectl n'est plus relancé après 5 échecs rapides.
+    assert "commande-lancee" in result.stdout
+    assert len(calls.read_text().splitlines()) == 5
+    assert result.stderr.count("échoue en boucle") == 1
+    assert "You must be logged in" in result.stderr
+
+
+def test_pg_tunnel_reports_missing_kubectl(tmp_path):
+    script = _pg_tunnel_setup(tmp_path)
+    minimal_path = "/usr/bin:/bin"
+    if shutil.which("kubectl", path=minimal_path):
+        pytest.skip("kubectl présent dans le PATH minimal")
+    env = {**os.environ, "PATH": minimal_path}
+    result = subprocess.run(
+        [script, "sh", "-c", "echo commande-lancee"],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=10,
+    )
+    assert "commande-lancee" in result.stdout
+    assert "kubectl introuvable" in result.stderr

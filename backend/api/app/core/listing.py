@@ -8,7 +8,7 @@ from duckdb import DuckDBPyConnection
 from pydantic import BaseModel
 
 from ..schemas import Count, Page, Pagination
-from .database import fetch_all, fetch_one
+from .database import FallbackOpener, fetch_all, fetch_one
 
 Shape = Literal["full", "ids", "count"]
 
@@ -66,18 +66,15 @@ class Listing[T: BaseModel]:
         return [self.model.model_validate(row) for row in rows]
 
     def get(
-        self, db: DuckDBPyConnection, code: str, fallback: DuckDBPyConnection | None = None
+        self, db: DuckDBPyConnection, code: str, fallback: FallbackOpener | None = None
     ) -> T | None:
-        """Objet par son code public ; repli sur `fallback` s'il est introuvable."""
-        for cursor in (db, fallback):
-            if cursor is None:
-                continue
-            row = fetch_one(
-                cursor, f"SELECT * FROM {self.view} WHERE {self.code} = $code", {"code": code}
-            )
-            if row is not None:
-                return self.model.model_validate(row)
-        return None
+        """Objet par son code public ; repli sur `fallback` (ouvert à ce moment) si absent."""
+        sql = f"SELECT * FROM {self.view} WHERE {self.code} = $code"
+        row = fetch_one(db, sql, {"code": code})
+        if row is None and fallback is not None:
+            with fallback() as cursor:
+                row = fetch_one(cursor, sql, {"code": code})
+        return None if row is None else self.model.model_validate(row)
 
     def respond(
         self,
@@ -85,7 +82,7 @@ class Listing[T: BaseModel]:
         shape: Shape,
         pagination: Pagination,
         *,
-        fallback: DuckDBPyConnection | None = None,
+        fallback: FallbackOpener | None = None,
         where: Sequence[str] = (),
         params: dict[str, Any] | None = None,
         **equals: Any,
@@ -102,7 +99,8 @@ class Listing[T: BaseModel]:
             # Une page vide au-delà de la fin d'une collection non vide n'est pas un manque.
             total = self._respond(db, "count", pagination, where, params, equals)
             if cast("Count", total).count == 0:
-                return self._respond(fallback, shape, pagination, where, params, equals)
+                with fallback() as cursor:
+                    return self._respond(cursor, shape, pagination, where, params, equals)
         return result
 
     def _respond(

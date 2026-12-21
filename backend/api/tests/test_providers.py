@@ -1,14 +1,16 @@
 """Les deux providers sur un DuckLake local, et les formes de réponse des listes."""
 
+from contextlib import contextmanager
 from pathlib import Path
 from typing import cast
 
 import duckdb
 import pytest
 
+from backend.api.app.core import database
 from backend.api.app.core.config import Settings
 from backend.api.app.core.database import quote
-from backend.api.app.providers import TABLES, attach_lake, open_database
+from backend.api.app.providers import TABLES, attach_lake, open_database, with_connect_timeout
 from backend.api.tests.conftest import SEED
 
 API = "/api/v0"
@@ -335,3 +337,94 @@ def test_catalog_connect_timeout_reaches_postgres_secret(tmp_path):
     sql, params = db.calls[0]
     assert "CONNECT_TIMEOUT $connect_timeout" in sql
     assert params["connect_timeout"] == 7
+
+
+def test_catalog_keepalive_options_reach_postgres_secret(tmp_path):
+    """Keepalive TCP et tcp_user_timeout bornent une connexion morte au catalogue."""
+    calls = []
+
+    class Recorder:
+        def execute(self, sql, params=None):
+            calls.append((sql, params))
+
+    config = Settings(_env_file=None, DUCKLAKE_DATA_PATH=str(tmp_path / "data"))
+    attach_lake(cast(duckdb.DuckDBPyConnection, Recorder()), config)
+    sql, params = calls[0]
+    assert "TCP_USER_TIMEOUT $tcp_user_timeout" in sql
+    assert params["keepalives"] == 1
+
+
+@pytest.mark.parametrize(
+    ("catalog", "expected"),
+    [
+        (
+            "ducklake:postgres:host=h dbname=d",
+            "ducklake:postgres:host=h dbname=d connect_timeout=5",
+        ),
+        (
+            "ducklake:postgres:host=h connect_timeout=2",
+            "ducklake:postgres:host=h connect_timeout=2",
+        ),
+        (
+            "ducklake:postgres:postgresql://u@h/d",
+            "ducklake:postgres:postgresql://u@h/d?connect_timeout=5",
+        ),
+        (
+            "ducklake:postgres:postgres://u@h/d?sslmode=require",
+            "ducklake:postgres:postgres://u@h/d?sslmode=require&connect_timeout=5",
+        ),
+        ("ducklake:postgres:", "ducklake:postgres:"),
+        ("ducklake:/tmp/meta.ducklake", "ducklake:/tmp/meta.ducklake"),
+    ],
+)
+def test_with_connect_timeout(catalog, expected):
+    assert with_connect_timeout(catalog, 5) == expected
+
+
+@pytest.fixture
+def opened(monkeypatch):
+    """Providers dont un curseur a été ouvert, et fermé, par open_cursor."""
+    events: list[tuple[str, str]] = []
+    original = database.open_cursor
+
+    @contextmanager
+    def spy(request, provider):
+        events.append(("open", provider))
+        try:
+            with original(request, provider) as cursor:
+                yield cursor
+        finally:
+            events.append(("close", provider))
+
+    monkeypatch.setattr(database, "open_cursor", spy)
+    return events
+
+
+async def test_fallback_cursor_is_not_opened_when_primary_answers(client, partial_lake, opened):
+    for path in ("/dossiers/DLR5L17N9", "/articles?code_dossier=DLR5L17N9"):
+        assert (await client.get(API + path)).status_code == 200
+    # Seul le curseur du provider par défaut : jamais celui du repli.
+    assert opened == [("open", "tricoteuses"), ("close", "tricoteuses")] * 2
+
+
+async def test_fallback_cursor_is_opened_on_a_miss_then_closed(client, partial_lake, opened):
+    assert (await client.get(API + "/dossiers/DLR5L17N1")).status_code == 200
+    assert opened == [
+        ("open", "tricoteuses"),
+        ("open", "clair"),
+        ("close", "clair"),
+        ("close", "tricoteuses"),
+    ]
+    opened.clear()
+    assert (await get(client, "/articles?code_dossier=DLR5L17N1"))["items"]
+    assert opened.count(("open", "clair")) == opened.count(("close", "clair")) == 1
+
+
+async def test_fallback_cursor_never_opened_with_explicit_provider(client, partial_lake, opened):
+    for provider in ("tricoteuses", "clair"):
+        await client.get(API + "/dossiers/INCONNU", params={"source_provider": provider})
+        await client.get(
+            API + "/articles?code_dossier=INCONNU", params={"source_provider": provider}
+        )
+    assert {provider for _, provider in opened} == {"tricoteuses", "clair"}
+    assert len(opened) == 8  # un curseur par requête, aucun de repli

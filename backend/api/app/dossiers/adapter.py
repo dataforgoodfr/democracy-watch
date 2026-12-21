@@ -2,6 +2,7 @@
 
 from duckdb import DuckDBPyConnection
 
+from ..core.database import FallbackOpener
 from ..core.listing import Listing
 from ..organes.adapter import ref as organe_ref
 from .schemas import Dossier
@@ -34,6 +35,6 @@ def ref(alias: str) -> str:
 
 
 def get_dossier(
-    db: DuckDBPyConnection, code_dossier: str, fallback: DuckDBPyConnection | None = None
+    db: DuckDBPyConnection, code_dossier: str, fallback: FallbackOpener | None = None
 ) -> Dossier | None:
     return LISTING.get(db, code_dossier, fallback)

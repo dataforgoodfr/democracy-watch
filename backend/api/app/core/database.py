@@ -1,7 +1,7 @@
 """Curseurs de lecture, un par requête, placés dans le schéma du provider demandé."""
 
-from collections.abc import Generator
-from contextlib import contextmanager
+from collections.abc import Callable, Generator
+from contextlib import AbstractContextManager, contextmanager
 from typing import Annotated, Any, Literal
 
 import duckdb
@@ -50,18 +50,23 @@ def get_db(
         yield cursor
 
 
-def get_fallback(request: Request) -> Generator[duckdb.DuckDBPyConnection | None]:
-    """Curseur sur le provider de repli, sauf si le client a choisi `source_provider`."""
+type FallbackOpener = Callable[[], AbstractContextManager[duckdb.DuckDBPyConnection]]
+
+
+def get_fallback(request: Request) -> FallbackOpener | None:
+    """Ouvreur paresseux du curseur de repli, sauf si le client a choisi `source_provider`.
+
+    Rien n'est ouvert ici : l'appelant fait `with fallback() as cursor:` seulement quand le
+    provider par défaut n'a rien, et le curseur est fermé en sortie du `with`.
+    """
     if "source_provider" in request.query_params or DEFAULT_PROVIDER == FALLBACK_PROVIDER:
-        yield None
-        return
-    with open_cursor(request, FALLBACK_PROVIDER) as cursor:
-        yield cursor
+        return None
+    return lambda: open_cursor(request, FALLBACK_PROVIDER)
 
 
 Db = Annotated[duckdb.DuckDBPyConnection, Depends(get_db)]
-# Curseur de repli : lecture sur CLAIR quand le provider par défaut ne trouve rien.
-Fallback = Annotated[duckdb.DuckDBPyConnection | None, Depends(get_fallback)]
+# Repli sur CLAIR quand le provider par défaut ne trouve rien (None si désactivé).
+Fallback = Annotated[FallbackOpener | None, Depends(get_fallback)]
 
 
 def fetch_all(db: duckdb.DuckDBPyConnection, sql: str, params: Any = None) -> list[dict]:
