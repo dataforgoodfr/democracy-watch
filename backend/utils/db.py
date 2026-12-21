@@ -12,16 +12,15 @@ import os
 
 import asyncpg
 import psycopg
-from psycopg.rows import dict_row
+from psycopg.rows import DictRow, dict_row
 
 
-def connect(read_only=True):
+def connect(read_only=True) -> psycopg.Connection[DictRow]:
     """Connexion psycopg dont les lignes sont des dicts."""
-    conn = psycopg.connect(
+    conn = psycopg.Connection[DictRow].connect(
         os.environ.get("DATABASE_URL", ""),
         connect_timeout=15,
-        # faux positif de ty sur les génériques de psycopg (pyright l'accepte)
-        row_factory=dict_row,  # ty: ignore[invalid-argument-type]
+        row_factory=dict_row,
     )
     conn.read_only = read_only
     return conn
