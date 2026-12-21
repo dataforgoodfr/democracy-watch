@@ -91,25 +91,31 @@ def create_views(
     """Schéma `memory.<schema>` sur les tables de `lake.<source>`.
 
     `clair` doit être complet ; un autre provider incomplet est servi vide pour la table en cause,
-    sauf si un adaptateur `temp_overlay_tricoteuses/<provider>/<table>.sql` sait lire le schéma brut.
+    sauf si un adaptateur `temp_overlay_tricoteuses/<provider>/<table>.sql` sait lire le schéma brut
     Les vues à jointure interne signalent les lignes qu'elles écartent.
     """
     model = columns(db, "memory", "main")
     published = columns(db, "lake", source) if source else {}
     adapter_dir = ADAPTERS / provider
     has_adapters = adapter_dir.is_dir()
+
+    def is_raw(table: str) -> bool:
+        """Table publiée au schéma brut (clé `uid`), pas au schéma du modèle."""
+        return bool({"uid", "document_uid"} & published.get(table, set()))
+
     db.execute(f"CREATE SCHEMA memory.{schema}")
     if has_adapters:
         for name, sql in ID_MAPS.items():
-            if name in published:
-                db.execute(
-                    f"CREATE VIEW memory.{schema}._id_{name} AS {sql.format(source=source)}"
-                )
+            if is_raw(name):
+                db.execute(f"CREATE VIEW memory.{schema}._id_{name} AS {sql.format(source=source)}")
     for table in TABLES:
         missing = model[table] - published.get(table, set())
         adapter = adapter_dir / f"{table}.sql" if has_adapters else None
-        if missing and adapter and adapter.exists() and (
-            {table} | ADAPTER_DEPS.get(table, set()) <= set(published)
+        if (
+            missing
+            and adapter
+            and adapter.exists()
+            and all(is_raw(t) for t in {table} | ADAPTER_DEPS.get(table, set()))
         ):
             sql = adapter.read_text().format(schema=schema, source=source)
             db.execute(f"CREATE VIEW memory.{schema}.{table} AS {sql}")
