@@ -1,11 +1,14 @@
 """Curseurs de lecture, un par requête, placés dans le schéma du provider demandé."""
 
+import logging
 from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager
 from typing import Annotated, Any, Literal
 
 import duckdb
 from fastapi import Depends, HTTPException, Request
+
+logger = logging.getLogger(__name__)
 
 SourceProvider = Literal["clair", "tricoteuses"]
 # Provider de l'API -> schéma du lac (« canutes » reste le nom côté pipeline et lac).
@@ -38,6 +41,7 @@ def open_cursor(request: Request, provider: SourceProvider) -> Generator[duckdb.
         # catalogue est injoignable ou corrompu. Le reste est une erreur du code : 500.
         if not (isinstance(error, duckdb.OperationalError) or "DuckLake" in str(error)):
             raise
+        logger.warning("Base indisponible (%s) : %s", type(error).__name__, error)
         raise HTTPException(503, "Base de données temporairement indisponible") from None
     finally:
         cursor.close()

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, FastAPI
 
 from .amendements.router import router as amendements_router
 from .articles.router import router as articles_router
+from .core.cache import RESPONSES
 from .core.config import Settings
 from .core.errors import ERROR_RESPONSES, install_error_handlers
 from .core.health import router as health_router
@@ -23,6 +24,8 @@ from .textes.router import router as textes_router
 
 def create_app(config: Settings | None = None) -> FastAPI:
     config = config if config is not None else Settings()
+
+    RESPONSES.configure(config.CACHE_TTL_SECONDS, config.CACHE_MAX_ENTRIES)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:

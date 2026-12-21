@@ -11,7 +11,9 @@ VIEW = f"""
 CREATE VIEW v_groupes_politiques AS
 SELECT {COLUMNS} FROM {ORGANE_FROM} JOIN groupes_politiques gp ON gp.organe_id = o.id
 """
-LISTING = Listing("v_groupes_politiques", "code_organe", "sort_chamber, name, id", GroupePolitique)
+LISTING = Listing(
+    "v_groupes_politiques", "code_organe", "sort_chamber, name, id", GroupePolitique, long=True
+)
 
 
 def ref(organe: str, groupe: str) -> str:

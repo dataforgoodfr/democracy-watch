@@ -40,4 +40,7 @@ class Settings(BaseSettings):
         # Second nom : celui du Secret `s3` du namespace.
         validation_alias=AliasChoices("S3_SECRET_ACCESS_KEY", "S3_ACCESS_SECRET_KEY"),
     )
+    # Cache des réponses en mémoire : durée de vie en secondes (0 = désactivé) et taille.
+    CACHE_TTL_SECONDS: float = 60.0
+    CACHE_MAX_ENTRIES: int = 1000
     API_PASSWORD: SecretStr | None = None

@@ -8,7 +8,15 @@ from duckdb import DuckDBPyConnection
 from pydantic import BaseModel
 
 from ..schemas import Count, Page, Pagination
+from .cache import RESPONSES
 from .database import FallbackOpener, fetch_all, fetch_one
+
+
+def scope(db: DuckDBPyConnection) -> str:
+    """Schéma courant du curseur : le provider, qui fait partie de la clé de cache."""
+    row = db.execute("SELECT current_schema()").fetchone()
+    return row[0] if row else ""
+
 
 Shape = Literal["full", "ids", "count"]
 
@@ -21,6 +29,7 @@ class Listing[T: BaseModel]:
     code: str  # colonne du code public
     order: str
     model: type[T]
+    long: bool = False  # référentiel peu changeant : cache plus long
 
     def _select(
         self,
@@ -69,6 +78,12 @@ class Listing[T: BaseModel]:
         self, db: DuckDBPyConnection, code: str, fallback: FallbackOpener | None = None
     ) -> T | None:
         """Objet par son code public ; repli sur `fallback` (ouvert à ce moment) si absent."""
+        if not RESPONSES.enabled:
+            return self._get(db, code, fallback)
+        key = ("get", scope(db), self.view, code, fallback is not None)
+        return RESPONSES.fetch(key, lambda: self._get(db, code, fallback), long=self.long)
+
+    def _get(self, db: DuckDBPyConnection, code: str, fallback: FallbackOpener | None) -> T | None:
         sql = f"SELECT * FROM {self.view} WHERE {self.code} = $code"
         row = fetch_one(db, sql, {"code": code})
         if row is None and fallback is not None:
@@ -93,6 +108,39 @@ class Listing[T: BaseModel]:
         communs aux providers, rien n'est jamais joint d'un provider à l'autre.
         """
         params = params or {}
+        if not RESPONSES.enabled:
+            return self._answer(db, shape, pagination, fallback, where, params, equals)
+        key = (
+            "respond",
+            scope(db),
+            self.view,
+            shape,
+            pagination.limit,
+            pagination.offset,
+            tuple(where),
+            tuple(sorted(params.items())),
+            tuple(sorted(equals.items())),
+            fallback is not None,
+        )
+        return RESPONSES.fetch(
+            key,
+            lambda: self._answer(db, shape, pagination, fallback, where, params, equals),
+            long=self.long,
+            keep=lambda result: (
+                result.count > 0 if isinstance(result, Count) else bool(result.items)
+            ),
+        )
+
+    def _answer(
+        self,
+        db: DuckDBPyConnection,
+        shape: Shape,
+        pagination: Pagination,
+        fallback: FallbackOpener | None,
+        where: Sequence[str],
+        params: dict[str, Any],
+        equals: dict[str, Any],
+    ) -> Page[T] | Page[str] | Count:
         result = self._respond(db, shape, pagination, where, params, equals)
         empty = result.count == 0 if isinstance(result, Count) else not result.items
         if empty and fallback is not None:

@@ -5,7 +5,9 @@ SELECT
     t.id AS texte_id,
     a.rang::SMALLINT AS ordre,
     NULL AS ordre_ref,
-    NULL AS ordre_place,
+    -- Rang dans le texte, unique : sans lui `code_article` et `ordre_articles` sont NULL (500).
+    row_number() OVER (PARTITION BY a.document_uid ORDER BY a.rang, a.item_id)::SMALLINT
+        AS ordre_place,
     false AS est_emplacement,
     coalesce(a.supprime, false) AS est_supprime,
     a.numero,

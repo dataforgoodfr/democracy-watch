@@ -16,7 +16,7 @@ ORGANE_COLUMNS = """
 """
 ORGANE_FROM = "organes o LEFT JOIN organes parent ON parent.id = o.parent_id"
 VIEW = f"CREATE VIEW v_organes AS SELECT {ORGANE_COLUMNS} FROM {ORGANE_FROM}"
-LISTING = Listing("v_organes", "code_organe", "sort_type, name, id", Organe)
+LISTING = Listing("v_organes", "code_organe", "sort_type, name, id", Organe, long=True)
 
 
 def ref(alias: str) -> str:
