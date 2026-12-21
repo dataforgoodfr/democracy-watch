@@ -29,7 +29,8 @@ Le Postgres n'est pas joignable : il faut passer par Kubernetes.
 
 ## Lire les données
 
-**1. Ouvrir un tunnel vers le Postgres**, dans un terminal à laisser ouvert :
+**1. Ouvrir un tunnel vers le Postgres**, dans un terminal à laisser ouvert (inutile pour
+`make dev` et `make check-connections`, qui l'ouvrent eux-mêmes) :
 
 ```bash
 kubectl port-forward svc/base-rw 15432:5432
@@ -64,4 +65,3 @@ from pipeline.commit.ducklake.lake import connect
 con = connect()  # lecture seule
 con.sql("SELECT * FROM lake.dw_canutes.amendements LIMIT 10").show()
 ```
-
