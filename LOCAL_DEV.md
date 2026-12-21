@@ -46,7 +46,8 @@ comme `$PGUSER` dans `DATABASE_URL`. Sans `.env`, elles échouent avec
 make check-connections
 ```
 
-Lecture seule : ouverture de `DATA_PATH` (ou du lac) et décompte des dossiers. Le service affiche
+Lecture seule : ouverture de `DATA_PATH` (ou du lac) et décompte des dossiers (provider par
+défaut, sinon `clair`). Le service affiche
 `OK` ou `ÉCHEC` avec la cause ; la commande échoue si la source est inaccessible. Aucun secret
 n'est affiché.
 
@@ -58,6 +59,11 @@ n'est affiché.
 make dev        # http://127.0.0.1:8000/docs, rechargement à chaque modification
 make health     # dans un autre terminal : {"status":"ok"}
 ```
+
+En mode lac, `make dev` et `make check-connections` ouvrent eux-mêmes le tunnel
+`kubectl port-forward` vers le Postgres (port 15432) s'il n'est pas déjà ouvert, le relancent
+s'il tombe et le referment à la fin. Il faut seulement `kubectl` configuré
+([lecture.md](docs/ducklake/lecture.md)).
 
 **B. Tout dans Docker** :
 
@@ -76,6 +82,9 @@ Ne pas lancer `make dev` en même temps (même port 8000).
   proposent d'arrêter le processus ou le conteneur qui les occupe.
 - **`503` sur `/api/v0/*`** : `API_PASSWORD` ou `DATA_PATH` (ou `DUCKLAKE_DATA_PATH`) manquant ou
   source injoignable ; lancer `make check-connections`.
+- **`Connection refused` sur le port 15432** : le tunnel n'a pas pu s'ouvrir ou est tombé.
+  Vérifier `kubectl get pods` (contexte `d4g-projects`, namespace `projet-democracy-watch`),
+  puis relancer `make dev`. Un `kubectl port-forward` lancé à la main sur 15432 est réutilisé.
 - **`401`** : ajouter l'en-tête `Authorization: Bearer <API_PASSWORD>`.
 - **Avertissement `VIRTUAL_ENV … does not match`** : un autre venv est activé dans le shell ;
   sans gravité, uv utilise `.venv`. `deactivate` le fait disparaître.

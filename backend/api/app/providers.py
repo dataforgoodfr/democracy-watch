@@ -189,6 +189,8 @@ def attach_lake(db: duckdb.DuckDBPyConnection, config: Settings) -> None:
             "database": config.DUCKLAKE_PG_DATABASE,
             "user": config.DUCKLAKE_PG_USER,
             "password": password.get_secret_value() if password else None,
+            # Sans délai, un tunnel coupé bloque le démarrage (donc /health) pendant des minutes.
+            "connect_timeout": config.DUCKLAKE_PG_CONNECT_TIMEOUT,
         }
         # Secret postgres sans nom : le mot de passe reste hors de la chaîne ATTACH.
         options = {name: value for name, value in options.items() if value}

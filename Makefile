@@ -35,7 +35,7 @@ install: ## Installer Python, le venv et les dépendances (uv sync)
 setup: ## Installer prek et les hooks git
 	sh scripts/hooks/setup.sh
 
-check-connections: ## Vérifier l'accès aux données (DATA_PATH) en lecture seule
+check-connections: ## Vérifier l'accès aux données (fichier ou lac, tunnel inclus) en lecture seule
 	$(WITH_PG_TUNNEL) $(UV_ENV) python -m backend.api.scripts.check_connections
 
 lake-env: ## Écrire .env.lecture (accès au lac en lecture) depuis les Secrets Kubernetes

@@ -31,9 +31,11 @@ fi
 
 # kubectl port-forward s'arrête seul (pod redémarré, connexion coupée) : le relancer.
 (
+    parent=$$  # dans un sous-shell, $$ reste le PID du script parent
     child=
-    trap '[[ -n $child ]] && kill "$child" 2>/dev/null; exit 0' TERM
-    while true; do
+    trap '[[ -n $child ]] && kill "$child" 2>/dev/null; exit 0' TERM INT HUP
+    # S'arrête aussi si le script parent a disparu (SIGKILL : son trap EXIT n'a pas tourné).
+    while kill -0 "$parent" 2>/dev/null; do
         kubectl port-forward "svc/base-rw" "$port:5432" >/dev/null 2>&1 &
         child=$!
         wait "$child" || true

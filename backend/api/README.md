@@ -8,40 +8,40 @@ Guide pas à pas (installation, `.env`, lancement, tests) : [LOCAL_DEV.md](../..
 - Définir `API_PASSWORD` et une source de données dans l'environnement ou le `.env` local non suivi :
   - mode fichier (dev) : `DATA_PATH`, base DuckDB au modèle de la pipeline (`pipeline/sql/20_model/legal`,
     compilé par `pipeline/scripts/compile_model.sh`), chemin local ou `s3://bucket/clair.duckdb`.
-    Ce fichier ne porte que CLAIR : `source_provider=tricoteuses` s'y replie entièrement ;
+    Ce fichier ne porte que CLAIR : `tricoteuses` y est vide, d'où un repli sur `clair` ;
   - mode lac (`DATA_PATH` vide) : `DUCKLAKE_DATA_PATH`, `DUCKLAKE_PG_*` et `S3_*`
     (voir `.env.example` et [docs/ducklake/lecture.md](../../docs/ducklake/lecture.md)).
 - Le lac est attaché en lecture seule. Au démarrage, l'API crée un schéma de vues en mémoire par
-  provider (`clair` -> `lake.dw_clair`, `tricoteuses_src` -> `lake.dw_canutes`). `tricoteuses`,
-  provider par défaut, expose chaque table et vue de `tricoteuses_src`, ou celle de `clair`
-  quand elle est vide (le choix est fait au démarrage, par vue entière, pour que les jointures
-  restent dans une seule source). Un schéma `lake.dw_clair`
+  provider (`clair` -> `lake.dw_clair`, `tricoteuses` -> `lake.dw_canutes`), servi tel quel :
+  aucun repli au démarrage. Un schéma `lake.dw_clair`
   absent ou périmé arrête le démarrage (republier avec `--full-refresh` ; pour un lac antérieur aux
   colonnes `code_*`, supprimer le schéma puis recharger, voir
-  [pipeline/README.md](../../pipeline/README.md)) ; côté `tricoteuses`, la table en cause est
-  simplement repliée sur `clair`, avec un avertissement dans les logs quand elle est périmée.
+  [pipeline/README.md](../../pipeline/README.md)) ; côté `tricoteuses`, la table en cause reste
+  vide (modèle), avec un avertissement dans les logs quand elle est périmée.
   Une table publiée après le démarrage demande un redémarrage.
+- Repli par requête : sans `source_provider` (défaut `tricoteuses`), l'API ouvre aussi un curseur
+  sur `clair`. Un détail absent de `tricoteuses` est relu sur `clair` avec le même code public ;
+  une liste vide (total 0, toute page, `shape` full/ids/count) est rejouée sur `clair`.
+  Un `source_provider` explicite (`clair` ou `tricoteuses`) ne se replie jamais.
+  `/organes/types` n'a pas de repli. Les id internes ne sont pas partagés entre providers : seuls
+  les `code_*` passent de l'un à l'autre, et rien n'est jamais joint entre providers. Une liste non
+  filtrée n'affiche que `tricoteuses` dès qu'elle a une ligne : les objets propres à `clair` restent
+  accessibles par leur code, sans être listés. Pour lister tout ce que `clair` contient :
+  `?source_provider=clair`.
 
 ```text
 GET /…?source_provider=X                (défaut : tricoteuses)
-   │  get_db → USE memory.X
+   │  get_db → USE memory.X ; sans X : curseur de repli sur memory.clair
    ▼
-┌─ X = clair ? ──── oui ──► memory.clair ──────────────────────► lake.dw_clair
-│
-└─ non ──► memory.tricoteuses : pour chaque table et vue
-              │
-              ▼
-        ┌─ tricoteuses_src remplie ?
-        │
-        ├─ oui ──► memory.tricoteuses_src ──► lake.dw_canutes
-        │
-        └─ non ──► repli : memory.clair ──► lake.dw_clair
+ memory.clair ──► lake.dw_clair          memory.tricoteuses ──► lake.dw_canutes
+   │
+   ▼  sans X seulement : détail introuvable ou liste vide chez tricoteuses
+ même code / même requête rejoués sur memory.clair
 
-au démarrage :  lake.dw_canutes ──► memory.tricoteuses_src
+au démarrage :  lake.dw_canutes ──► memory.tricoteuses
                 lake.dw_clair   ──► memory.clair     (obligatoire : sinon refus)
                 lake.dw_canutes absente/périmée ──► table vide du modèle (+ warning)
                 DATA_PATH (fichier, CLAIR seul) ──► lake.main = dw_clair
-                  → tricoteuses_src tout vide → repli total sur clair
 ```
 
 - Démarrer : `uv run uvicorn backend.api.app.main:app --reload`.
@@ -60,6 +60,10 @@ make docker-up
 ```
 
 - API : <http://127.0.0.1:8000/docs>.
+- `make dev` (et `make check-connections`) ouvre seul le tunnel `kubectl port-forward svc/base-rw 15432:5432`
+  en dev local : `DATA_PATH` vide, hôte du catalogue local, port fermé. Le tunnel est relancé
+  s'il tombe et refermé à l'arrêt ; un tunnel déjà ouvert est réutilisé. Déployée, l'API est dans
+  le cluster : le script ne fait rien.
 - `make dev` et `make docker-up` vérifient d'abord leur port (8000).
   Port occupé : le script propose d'arrêter le conteneur Docker ou le processus (réponse `o`).
   Les conteneurs déjà lancés par ce Compose sont laissés à `up` ; hors terminal, rien n'est
@@ -76,8 +80,8 @@ make docker-up
   `make COMPOSE="docker compose" docker-up` (même option pour les autres commandes Docker).
 - `make dev` démarre l'API hors Docker ; ne pas l'utiliser en même temps que `docker-up`
   sur le même port. `make test` lance pytest, sans pré-commit ni services partagés.
-- `make check-connections` vérifie, en lecture seule, l'accès aux données (dossiers) configuré
-  dans `.env`.
+- `make check-connections` vérifie, en lecture seule, l'accès aux données configuré
+  dans `.env` (dossiers du provider par défaut, sinon de `clair`).
 - `make health`, `make docker-logs`, `make docker-check` et `make docker-down` permettent
   de vérifier la vivacité, suivre les logs, valider Compose sans afficher les secrets et arrêter
   les conteneurs sans supprimer les volumes. `make help` liste les commandes.

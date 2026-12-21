@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     DUCKLAKE_PG_DATABASE: str = "ducklake_catalog"
     DUCKLAKE_PG_USER: str | None = None
     DUCKLAKE_PG_PASSWORD: SecretStr | None = None
+    # Délai maximal (secondes) de connexion au catalogue, pour échouer vite si le tunnel est coupé.
+    DUCKLAKE_PG_CONNECT_TIMEOUT: int = 5
     # Accès S3 : sans clé, le bucket est lu anonymement.
     S3_ENDPOINT: str | None = None
     S3_REGION: str | None = None

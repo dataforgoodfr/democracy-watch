@@ -1,13 +1,14 @@
 """Les deux providers sur un DuckLake local, et les formes de réponse des listes."""
 
 from pathlib import Path
+from typing import cast
 
 import duckdb
 import pytest
 
 from backend.api.app.core.config import Settings
 from backend.api.app.core.database import quote
-from backend.api.app.providers import TABLES, open_database
+from backend.api.app.providers import TABLES, attach_lake, open_database
 from backend.api.tests.conftest import SEED
 
 API = "/api/v0"
@@ -312,3 +313,25 @@ async def test_explicit_clair_has_no_second_lookup(client, partial_lake):
     assert (await client.get(API + "/dossiers/DLR5L17N1", params=explicit)).status_code == 200
     # Présent seulement chez tricoteuses : clair choisi explicitement ne le voit pas.
     assert (await client.get(API + "/dossiers/DLR5L17N9", params=explicit)).status_code == 404
+
+
+def test_catalog_connect_timeout_reaches_postgres_secret(tmp_path):
+    """Le délai de connexion au catalogue est transmis au secret postgres, sans réseau."""
+
+    class Recorder:
+        def __init__(self):
+            self.calls = []
+
+        def execute(self, sql, params=None):
+            self.calls.append((sql, params))
+
+    config = Settings(
+        _env_file=None,
+        DUCKLAKE_DATA_PATH=str(tmp_path / "data"),
+        DUCKLAKE_PG_CONNECT_TIMEOUT=7,
+    )
+    db = Recorder()
+    attach_lake(cast(duckdb.DuckDBPyConnection, db), config)
+    sql, params = db.calls[0]
+    assert "CONNECT_TIMEOUT $connect_timeout" in sql
+    assert params["connect_timeout"] == 7

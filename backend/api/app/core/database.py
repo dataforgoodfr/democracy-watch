@@ -10,9 +10,10 @@ from fastapi import Depends, HTTPException, Request
 SourceProvider = Literal["clair", "tricoteuses"]
 # Provider de l'API -> schéma du lac (« canutes » reste le nom côté pipeline et lac).
 PROVIDERS: dict[SourceProvider, str] = {"clair": "dw_clair", "tricoteuses": "dw_canutes"}
-# Provider servi par défaut ; ses tables et vues vides sont repliées sur FALLBACK_PROVIDER.
+# Provider servi par défaut ; sans `source_provider`, un code ou une collection vide y est
+# cherché aussi sur FALLBACK_PROVIDER (par requête, voir Fallback).
 DEFAULT_PROVIDER: SourceProvider = "tricoteuses"
-# Source complète, exigée au démarrage ; repli des autres providers.
+# Source complète, exigée au démarrage ; repli du provider par défaut.
 FALLBACK_PROVIDER: SourceProvider = "clair"
 
 
