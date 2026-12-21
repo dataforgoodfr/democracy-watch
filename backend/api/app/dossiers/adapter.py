@@ -33,5 +33,7 @@ def ref(alias: str) -> str:
     )
 
 
-def get_dossier(db: DuckDBPyConnection, code_dossier: str) -> Dossier | None:
-    return LISTING.get(db, code_dossier)
+def get_dossier(
+    db: DuckDBPyConnection, code_dossier: str, fallback: DuckDBPyConnection | None = None
+) -> Dossier | None:
+    return LISTING.get(db, code_dossier, fallback)

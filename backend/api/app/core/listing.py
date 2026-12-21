@@ -65,9 +65,19 @@ class Listing[T: BaseModel]:
         rows = self._page(db, "*", limit, offset, where, params or {}, equals)
         return [self.model.model_validate(row) for row in rows]
 
-    def get(self, db: DuckDBPyConnection, code: str) -> T | None:
-        row = fetch_one(db, f"SELECT * FROM {self.view} WHERE {self.code} = $code", {"code": code})
-        return self.model.model_validate(row) if row is not None else None
+    def get(
+        self, db: DuckDBPyConnection, code: str, fallback: DuckDBPyConnection | None = None
+    ) -> T | None:
+        """Objet par son code public ; repli sur `fallback` s'il est introuvable."""
+        for cursor in (db, fallback):
+            if cursor is None:
+                continue
+            row = fetch_one(
+                cursor, f"SELECT * FROM {self.view} WHERE {self.code} = $code", {"code": code}
+            )
+            if row is not None:
+                return self.model.model_validate(row)
+        return None
 
     def respond(
         self,
@@ -75,12 +85,36 @@ class Listing[T: BaseModel]:
         shape: Shape,
         pagination: Pagination,
         *,
+        fallback: DuckDBPyConnection | None = None,
         where: Sequence[str] = (),
         params: dict[str, Any] | None = None,
         **equals: Any,
     ) -> Page[T] | Page[str] | Count:
-        """`count` porte sur toute la collection filtrée et ignore la pagination."""
+        """Réponse de `db` ; si la collection est vide, celle de `fallback`.
+
+        Le repli rejoue la même requête, sur les codes publics : les id internes ne sont pas
+        communs aux providers, rien n'est jamais joint d'un provider à l'autre.
+        """
         params = params or {}
+        result = self._respond(db, shape, pagination, where, params, equals)
+        empty = result.count == 0 if isinstance(result, Count) else not result.items
+        if empty and fallback is not None:
+            # Une page vide au-delà de la fin d'une collection non vide n'est pas un manque.
+            total = self._respond(db, "count", pagination, where, params, equals)
+            if cast("Count", total).count == 0:
+                return self._respond(fallback, shape, pagination, where, params, equals)
+        return result
+
+    def _respond(
+        self,
+        db: DuckDBPyConnection,
+        shape: Shape,
+        pagination: Pagination,
+        where: Sequence[str],
+        params: dict[str, Any],
+        equals: dict[str, Any],
+    ) -> Page[T] | Page[str] | Count:
+        """`count` porte sur toute la collection filtrée et ignore la pagination."""
         if shape == "count":
             sql, values = self._select("count(*) AS count", equals, where, params)
             return Count.model_validate(fetch_one(db, sql, values))

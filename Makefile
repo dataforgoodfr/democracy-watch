@@ -44,7 +44,7 @@ lake-env: ## Écrire .env.lecture (accès au lac en lecture) depuis les Secrets 
 ##@ API en local (hors Docker)
 dev: ## Démarrer l'API sur le port 8000 avec rechargement automatique
 	@$(CHECK_PORTS) 8000
-	$(OFFER_STOP) --run $(UV_ENV) uvicorn backend.api.app.main:app --reload
+	$(WITH_PG_TUNNEL) $(OFFER_STOP) --run $(UV_ENV) uvicorn backend.api.app.main:app --reload
 
 health: ## Vérifier que l'API répond (API_URL, 8000 par défaut)
 	curl --fail --show-error --silent --max-time 5 '$(API_URL)/health'

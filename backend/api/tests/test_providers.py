@@ -126,7 +126,9 @@ async def test_removed_parameters(client, database, path, name):
 async def test_lake_reads_tricoteuses_by_default(client, lake_database, path, code):
     default = await get(client, path)
     assert default["items"]
-    assert await get(client, path, source_provider="tricoteuses") == default
+    # Choisi explicitement, le provider est servi tel quel ; par défaut, CLAIR complète le vide.
+    explicit = await get(client, path, source_provider="tricoteuses")
+    assert explicit in (default, {**default, "items": []})
     assert await get(client, path, shape="count") == {"count": len(default["items"])}
 
 
@@ -148,25 +150,28 @@ async def test_lake_joins_and_labels(client, lake_database):
 
 
 async def test_lake_provider_with_only_the_stub(client, lake_database):
-    """Vue remplie côté tricoteuses : servie telle quelle ; vue vide : repli sur clair."""
-    page = await get(client, "/dossiers", source_provider="tricoteuses")
+    """Collection remplie côté tricoteuses : servie telle quelle ; vide : repli sur clair."""
+    page = await get(client, "/dossiers")
     assert [item["code_dossier"] for item in page["items"]] == ["DLR5L17N9"]
     for path in list(LISTS)[1:]:
-        fallback = await get(client, path, source_provider="tricoteuses")
+        fallback = await get(client, path)
         assert fallback["items"]
         assert fallback == await get(client, path, source_provider="clair")
-    texte = await client.get(API + "/textes/PRJLANR5L17B0001?source_provider=tricoteuses")
-    assert texte.status_code == 200
-    missing = await client.get(API + "/textes/INCONNU?source_provider=tricoteuses")
-    assert missing.status_code == 404
+        # Provider choisi explicitement : aucun repli.
+        assert (await get(client, path, source_provider="tricoteuses"))["items"] == []
+    assert (await client.get(API + "/textes/PRJLANR5L17B0001")).status_code == 200
+    explicit = await client.get(API + "/textes/PRJLANR5L17B0001?source_provider=tricoteuses")
+    assert explicit.status_code == 404
+    assert (await client.get(API + "/textes/INCONNU")).status_code == 404
 
 
 async def test_file_mode_falls_back_to_clair(client, database):
-    """Un fichier ne porte que CLAIR : tricoteuses, tout vide, s'y replie entièrement."""
+    """Un fichier ne porte que CLAIR : tricoteuses, tout vide, s'y replie (sauf choix explicite)."""
     for path in LISTS:
-        fallback = await get(client, path, source_provider="tricoteuses")
+        fallback = await get(client, path)
         assert fallback["items"]
         assert fallback == await get(client, path, source_provider="clair")
+        assert (await get(client, path, source_provider="tricoteuses"))["items"] == []
 
 
 @pytest.mark.parametrize("canutes", ["absent", "stale"])
@@ -180,8 +185,8 @@ async def test_missing_or_stale_tricoteuses(tmp_path, compiled_model, canutes, c
     try:
         cursor = connection.cursor()
         cursor.execute("USE memory.tricoteuses")
-        clair = cursor.execute("SELECT count(*) FROM memory.clair.v_dossiers").fetchone()
-        assert cursor.execute("SELECT count(*) FROM v_dossiers").fetchone() == clair
+        # Servi tel quel, vide : le repli sur CLAIR se fait par requête, pas à l'ouverture.
+        assert cursor.execute("SELECT count(*) FROM v_dossiers").fetchone() == (0,)
     finally:
         connection.close()
     assert ("dossiers" in caplog.text) == (canutes == "stale")
@@ -217,3 +222,93 @@ def test_stale_clair_is_refused(tmp_path, compiled_model):
         RuntimeError, match=r"dossiers.*--full-refresh.*supprimer le schéma lake\.dw_clair"
     ):
         open_database(lake_settings(tmp_path, catalog))
+
+
+# Tricoteuses partiel : un dossier, un texte et un article qui n'existent pas dans CLAIR.
+PARTIAL = (
+    STUB + ";INSERT INTO periodes_legislatives (id, numero) VALUES (1, 17);"
+    "INSERT INTO textes (id, code_texte, dossier_id, periode_legislative_id, chambre, nature, "
+    "ordre_dossier) VALUES (1, 'TX9', 1, 1, 'assemblee', 'projet', 1);"
+    "INSERT INTO articles (id, texte_id, ordre, ordre_place, est_emplacement, numero, libelle) "
+    "VALUES (1, 1, 1, 10, false, 'PREMIER', 'Article premier')"
+)
+
+
+@pytest.fixture
+def partial_lake(application, tmp_path, compiled_model):
+    catalog = publish(tmp_path, compiled_model, {"clair": SEED.read_text(), "canutes": PARTIAL})
+    connection = open_database(lake_settings(tmp_path, catalog))
+    application.state.database = connection
+    yield
+    application.state.database = None
+    connection.close()
+
+
+async def test_partial_tricoteuses_serves_its_own_records(client, partial_lake):
+    assert (await client.get(API + "/dossiers/DLR5L17N9")).status_code == 200
+    page = await get(client, "/articles?code_dossier=DLR5L17N9")
+    assert [item["code_article"] for item in page["items"]] == ["TX9-10"]
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/dossiers/DLR5L17N1", "/textes/PRJLANR5L17B0001", "/articles/PRJLANR5L17B0001-10"],
+)
+async def test_partial_tricoteuses_still_reaches_clair_records(client, partial_lake, path):
+    """Enregistrement présent seulement dans CLAIR : joignable avec le provider par défaut."""
+    assert (await client.get(API + path)).status_code == 200
+    # Choisi explicitement, tricoteuses ne se replie pas.
+    explicit = await client.get(API + path, params={"source_provider": "tricoteuses"})
+    assert explicit.status_code == 404
+
+
+async def test_partial_tricoteuses_filtered_list_falls_back(client, partial_lake):
+    """Dossier absent de tricoteuses : ses articles viennent de CLAIR, par code public."""
+    clair = await get(client, "/articles?code_dossier=DLR5L17N1", source_provider="clair")
+    assert clair["items"]
+    assert await get(client, "/articles?code_dossier=DLR5L17N1") == clair
+    # Un dossier connu de tricoteuses garde ses propres articles.
+    own = await get(client, "/articles?code_dossier=DLR5L17N9")
+    assert [item["code_article"] for item in own["items"]] == ["TX9-10"]
+
+
+@pytest.mark.parametrize("shape", ["full", "ids", "count"])
+async def test_fallback_keeps_the_requested_shape(client, partial_lake, shape):
+    path = "/articles?code_dossier=DLR5L17N1"
+    assert await get(client, path, shape=shape) == await get(
+        client, path, shape=shape, source_provider="clair"
+    )
+
+
+async def test_fallback_pagination_follows_clair(client, partial_lake):
+    path = "/articles?code_dossier=DLR5L17N1&limit=2"
+    for offset in (0, 2, 10):
+        assert await get(client, path, offset=offset) == await get(
+            client, path, offset=offset, source_provider="clair"
+        )
+
+
+async def test_no_fallback_past_the_end_of_a_non_empty_collection(client, partial_lake):
+    """Tricoteuses a des articles pour ce dossier : une page vide plus loin n'est pas un manque."""
+    page = await get(client, "/articles?code_dossier=DLR5L17N9&offset=5")
+    assert page["items"] == []
+    assert (await get(client, "/articles?code_dossier=DLR5L17N9&shape=count"))["count"] == 1
+
+
+async def test_fallback_filtered_personnes_and_nothing_anywhere(client, partial_lake):
+    path = "/personnes?code_organe=PO1"
+    clair = await get(client, path, source_provider="clair")
+    assert clair["items"]
+    assert await get(client, path) == clair
+    # Inconnu des deux providers : liste vide, ou 404 pour un objet.
+    assert (await get(client, "/articles?code_dossier=INCONNU"))["items"] == []
+    assert (await get(client, "/articles?code_dossier=INCONNU", shape="count"))["count"] == 0
+    for path in ("/dossiers/INCONNU", "/articles/INCONNU", "/personnes/inconnu"):
+        assert (await client.get(API + path)).status_code == 404
+
+
+async def test_explicit_clair_has_no_second_lookup(client, partial_lake):
+    explicit = {"source_provider": "clair"}
+    assert (await client.get(API + "/dossiers/DLR5L17N1", params=explicit)).status_code == 200
+    # Présent seulement chez tricoteuses : clair choisi explicitement ne le voit pas.
+    assert (await client.get(API + "/dossiers/DLR5L17N9", params=explicit)).status_code == 404

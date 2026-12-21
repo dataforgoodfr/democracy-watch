@@ -91,3 +91,23 @@ async def test_personne_shows_current_groupe(client, database):
     assert (await get(client, "/personnes/marie-dupont"))["groupe"] == ALPHA
     assert (await get(client, "/personnes/luc-ancien"))["groupe"] is None
     assert (await client.get(API + "/personnes/inconnu")).status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("code_organe", "expected"),
+    [
+        ("PO1", 2),  # existe, avec des membres
+        ("PO5", 0),  # existe (sous-commission), sans aucun membre
+        ("INCONNU", 0),  # n'existe pas : même réponse, liste vide
+    ],
+)
+async def test_personnes_empty_organe_or_unknown_organe(client, database, code_organe, expected):
+    response = await client.get(API + f"/personnes?code_organe={code_organe}")
+    assert response.status_code == 200
+    assert len(response.json()["items"]) == expected
+
+
+async def test_personne_detail_exists_without_mandat_or_unknown(client, database):
+    # Luc n'a que des mandats clos : la personne existe, sans groupe courant.
+    assert (await get(client, "/personnes/luc-ancien"))["groupe"] is None
+    assert (await client.get(API + "/personnes/inconnu")).status_code == 404

@@ -1,6 +1,7 @@
 """Curseurs de lecture, un par requête, placés dans le schéma du provider demandé."""
 
 from collections.abc import Generator
+from contextlib import contextmanager
 from typing import Annotated, Any, Literal
 
 import duckdb
@@ -20,9 +21,8 @@ def quote(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
-def get_db(
-    request: Request, source_provider: SourceProvider = DEFAULT_PROVIDER
-) -> Generator[duckdb.DuckDBPyConnection]:
+@contextmanager
+def open_cursor(request: Request, provider: SourceProvider) -> Generator[duckdb.DuckDBPyConnection]:
     """Un curseur par requête : DuckDB n'autorise pas un curseur partagé entre threads."""
     database = request.app.state.database
     if database is None:
@@ -30,7 +30,7 @@ def get_db(
     cursor = database.cursor()
     try:
         # Valeur limitée aux littéraux de SourceProvider : un schéma ne se paramètre pas.
-        cursor.execute(f"USE memory.{source_provider}")
+        cursor.execute(f"USE memory.{provider}")
         yield cursor
     except duckdb.Error as error:
         # E/S, S3, transaction, connexion ; DuckLake lève aussi d'autres classes quand son
@@ -42,7 +42,25 @@ def get_db(
         cursor.close()
 
 
+def get_db(
+    request: Request, source_provider: SourceProvider = DEFAULT_PROVIDER
+) -> Generator[duckdb.DuckDBPyConnection]:
+    with open_cursor(request, source_provider) as cursor:
+        yield cursor
+
+
+def get_fallback(request: Request) -> Generator[duckdb.DuckDBPyConnection | None]:
+    """Curseur sur le provider de repli, sauf si le client a choisi `source_provider`."""
+    if "source_provider" in request.query_params or DEFAULT_PROVIDER == FALLBACK_PROVIDER:
+        yield None
+        return
+    with open_cursor(request, FALLBACK_PROVIDER) as cursor:
+        yield cursor
+
+
 Db = Annotated[duckdb.DuckDBPyConnection, Depends(get_db)]
+# Curseur de repli : lecture sur CLAIR quand le provider par défaut ne trouve rien.
+Fallback = Annotated[duckdb.DuckDBPyConnection | None, Depends(get_fallback)]
 
 
 def fetch_all(db: duckdb.DuckDBPyConnection, sql: str, params: Any = None) -> list[dict]:

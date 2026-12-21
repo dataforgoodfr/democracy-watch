@@ -3,6 +3,7 @@ import os
 import pty
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -112,6 +113,7 @@ def test_compose_build_sources_resolve_from_compose_directory(tmp_path):
 
 CHECK_PORTS = ROOT / "backend" / "api" / "scripts" / "check_ports.sh"
 OFFER_STOP = ROOT / "backend" / "api" / "scripts" / "offer_stop.sh"
+WITH_PG_TUNNEL = ROOT / "backend" / "api" / "scripts" / "with_pg_tunnel.sh"
 LISTENER = (
     "import socket, sys, time\n"
     "s = socket.socket()\n"
@@ -245,7 +247,8 @@ def test_make_server_targets_offer_stop(target, arguments, suffix):
         check=True,
     )
     *_, last = result.stdout.splitlines()
-    assert last.startswith(f'"{OFFER_STOP}" {arguments}')
+    # dev passe d'abord par with_pg_tunnel.sh (tunnel du catalogue DuckLake en local).
+    assert f'"{OFFER_STOP}" {arguments}' in last
     assert last.endswith(suffix)
 
 
@@ -270,6 +273,17 @@ def test_make_env_targets_load_env_file_through_uv(target, command):
     assert f"run --env-file .env {command}" in result.stdout
 
 
+def test_make_dev_opens_pg_tunnel_around_server():
+    result = subprocess.run(
+        ["make", "--dry-run", "-f", str(ROOT / "Makefile"), "dev"],
+        capture_output=True,
+        text=True,
+        timeout=5,
+        check=True,
+    )
+    assert f'"{WITH_PG_TUNNEL}" "{OFFER_STOP}" --run' in result.stdout
+
+
 @pytest.mark.skipif(shutil.which("make") is None, reason="GNU Make indisponible")
 def test_make_help_lists_every_phony_target_once():
     makefile = (ROOT / "Makefile").read_text()
@@ -284,3 +298,40 @@ def test_make_help_lists_every_phony_target_once():
     )
     listed = [line.split()[0] for line in result.stdout.splitlines() if line.startswith("  ")]
     assert sorted(listed) == sorted(phony)
+
+
+def test_pg_tunnel_restarts_kubectl_when_it_dies(tmp_path):
+    # Copie du script dans une arborescence factice : il lit le .env deux niveaux plus haut.
+    scripts = tmp_path / "backend" / "api" / "scripts"
+    scripts.mkdir(parents=True)
+    script = scripts / "with_pg_tunnel.sh"
+    shutil.copy(WITH_PG_TUNNEL, script)
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    (tmp_path / ".env").write_text(
+        f"DATA_PATH=\nDUCKLAKE_PG_HOST=localhost\nDUCKLAKE_PG_PORT={port}\n"
+    )
+    calls = tmp_path / "calls"
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    # Premier appel : meurt aussitôt ; les suivants écoutent sur le port comme le vrai tunnel.
+    (fake / "kubectl").write_text(
+        f"#!/bin/sh\necho x >> '{calls}'\n"
+        f"[ \"$(wc -l < '{calls}')\" -eq 1 ] && exit 1\n"
+        f"exec '{sys.executable}' -c \"import socket,time;s=socket.socket();"
+        f"s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);s.bind(('127.0.0.1',{port}));"
+        f's.listen();time.sleep(30)"\n'
+    )
+    (fake / "kubectl").chmod(0o755)
+    env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"}
+    # La commande voit le tunnel relancé (nc -z) ; le script le ferme ensuite.
+    result = subprocess.run(
+        [script, "sh", "-c", f"nc -z 127.0.0.1 {port} && echo tunnel-ok"],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=15,
+    )
+    assert "tunnel-ok" in result.stdout
+    assert len(calls.read_text().splitlines()) == 2

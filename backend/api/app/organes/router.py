@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException
 
-from ..core.database import Db
+from ..core.database import Db, Fallback
 from ..core.listing import Shape
 from ..schemas import Count, Page, PaginationQuery
 from . import adapter
@@ -22,15 +22,21 @@ def list_types(db: Db) -> list[TypeOrgane]:
     "(code de `/organes/types`, ex. `COMPER`).",
 )
 def list_organes(
-    db: Db, pagination: PaginationQuery, type: str | None = None, shape: Shape = "full"
+    db: Db,
+    fallback: Fallback,
+    pagination: PaginationQuery,
+    type: str | None = None,
+    shape: Shape = "full",
 ) -> Page[Organe] | Page[str] | Count:
     where, params = ([], {}) if type is None else (["organe_type::VARCHAR = $type"], {"type": type})
-    return adapter.LISTING.respond(db, shape, pagination, where=where, params=params)
+    return adapter.LISTING.respond(
+        db, shape, pagination, fallback=fallback, where=where, params=params
+    )
 
 
 @router.get("/{code_organe}", summary="Consulter un organe")
-def get_organe(code_organe: str, db: Db) -> Organe:
-    item = adapter.LISTING.get(db, code_organe)
+def get_organe(code_organe: str, db: Db, fallback: Fallback) -> Organe:
+    item = adapter.LISTING.get(db, code_organe, fallback)
     if item is None:
         raise HTTPException(404, "Organe introuvable")
     return item

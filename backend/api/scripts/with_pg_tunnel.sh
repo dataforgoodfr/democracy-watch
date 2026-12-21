@@ -3,7 +3,7 @@
 # Usage : with_pg_tunnel.sh COMMANDE...
 # Le tunnel n'est ouvert que si DATA_PATH est vide (mode lac), que l'hôte du catalogue
 # est local et que son port ne répond pas ; un tunnel déjà ouvert est réutilisé.
-# Un tunnel ouvert ici est refermé à la fin de la commande.
+# Un tunnel ouvert ici est relancé s'il tombe, puis refermé à la fin de la commande.
 set -euo pipefail
 
 cd "$(dirname "$0")/../../.."
@@ -29,7 +29,17 @@ if nc -z "$host" "$port" 2>/dev/null; then
     exec "$@"
 fi
 
-kubectl port-forward "svc/base-rw" "$port:5432" >/dev/null 2>&1 &
+# kubectl port-forward s'arrête seul (pod redémarré, connexion coupée) : le relancer.
+(
+    child=
+    trap '[[ -n $child ]] && kill "$child" 2>/dev/null; exit 0' TERM
+    while true; do
+        kubectl port-forward "svc/base-rw" "$port:5432" >/dev/null 2>&1 &
+        child=$!
+        wait "$child" || true
+        sleep 1
+    done
+) &
 tunnel_pid=$!
 trap 'kill "$tunnel_pid" 2>/dev/null || true' EXIT
 

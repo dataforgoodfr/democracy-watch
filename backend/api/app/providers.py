@@ -4,8 +4,8 @@ Le lac ne publie ni ENUM, ni macro, ni vue : le modèle est rejoué en mémoire 
 tables vides), puis chaque schéma de provider pointe sur ses tables. Une table sans données
 (provider jamais publié) est remplacée par la table vide du modèle.
 
-Un provider autre que `clair` est construit dans un schéma interne « <provider>_src », puis
-exposé sous son nom : chaque table et chaque vue vide y est repliée sur celle de `clair`.
+Le repli d'un provider incomplet sur `clair` n'est pas fait ici : il se fait par requête,
+sur les codes publics (core/listing.py), car les id internes ne sont pas communs aux providers.
 """
 
 import logging
@@ -154,31 +154,6 @@ def create_views(
     db.execute("USE memory.main")
 
 
-def has_rows(db: duckdb.DuckDBPyConnection, schema: str, name: str) -> bool:
-    """`memory.<schema>.<name>` contient au moins une ligne."""
-    return db.execute(f"SELECT 1 FROM memory.{schema}.{name} LIMIT 1").fetchone() is not None
-
-
-def create_fallback_views(
-    db: duckdb.DuckDBPyConnection, provider: str, primary: str, fallback: str
-) -> None:
-    """Schéma `memory.<provider>` : chaque table et vue de `primary`, ou de `fallback` si vide.
-
-    Le choix est fait une fois, au démarrage, et par vue entière : les jointures restent
-    dans une seule source, les id internes n'étant pas communs aux providers.
-    """
-    views = db.execute(
-        "SELECT view_name FROM duckdb_views() "
-        "WHERE database_name = 'memory' AND schema_name = $schema",
-        {"schema": primary},
-    ).fetchall()
-    db.execute(f"CREATE SCHEMA memory.{provider}")
-    # Les tables sont déjà des vues : elles figurent dans `views` comme les v_*.
-    for name in dict.fromkeys((*TABLES, *(row[0] for row in views))):
-        source = primary if has_rows(db, primary, name) else fallback
-        db.execute(f"CREATE VIEW memory.{provider}.{name} AS SELECT * FROM memory.{source}.{name}")
-
-
 def create_s3_secret(db: duckdb.DuckDBPyConnection, config: Settings) -> None:
     keys = {}
     if config.S3_ACCESS_KEY_ID and config.S3_SECRET_ACCESS_KEY:
@@ -244,12 +219,8 @@ def open_database(config: Settings) -> duckdb.DuckDBPyConnection:
             sources = PROVIDERS
         connection.execute(MODEL_SCHEMA.read_text())
         for provider, source in sources.items():
-            # Un provider avec repli est construit dans un schéma interne « _src ».
-            schema = provider if provider == FALLBACK_PROVIDER else f"{provider}_src"
-            create_views(connection, schema, source, provider)
-        for provider in PROVIDERS:
-            if provider != FALLBACK_PROVIDER:
-                create_fallback_views(connection, provider, f"{provider}_src", FALLBACK_PROVIDER)
+            # Le repli sur CLAIR se fait par requête, sur les codes publics (core/listing.py).
+            create_views(connection, provider, source, provider)
         # Plus aucun réglage modifiable par une requête après l'ouverture.
         connection.execute("SET lock_configuration = true")
     except BaseException:

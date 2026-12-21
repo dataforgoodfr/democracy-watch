@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException
 
-from ..core.database import Db
+from ..core.database import Db, Fallback
 from ..core.listing import Shape
 from ..schemas import Count, Page, PaginationQuery
 from . import adapter
@@ -19,13 +19,16 @@ router = APIRouter(prefix="/personnes", tags=["Personnes"])
 def list_personnes(
     code_organe: str,
     db: Db,
+    fallback: Fallback,
     pagination: PaginationQuery,
     code_groupe: str | None = None,
     current: bool = True,
     shape: Shape = "full",
 ) -> Page[Personne] | Page[str] | Count:
     where, params = adapter.filters(code_organe, code_groupe, current=current)
-    return adapter.LISTING.respond(db, shape, pagination, where=where, params=params)
+    return adapter.LISTING.respond(
+        db, shape, pagination, fallback=fallback, where=where, params=params
+    )
 
 
 @router.get(
@@ -33,8 +36,8 @@ def list_personnes(
     summary="Consulter une personne",
     description="`code_personne` : slug de la personne.",
 )
-def get_personne(code_personne: str, db: Db) -> Personne:
-    item = adapter.LISTING.get(db, code_personne)
+def get_personne(code_personne: str, db: Db, fallback: Fallback) -> Personne:
+    item = adapter.LISTING.get(db, code_personne, fallback)
     if item is None:
         raise HTTPException(404, "Personne introuvable")
     return item

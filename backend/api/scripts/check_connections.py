@@ -11,20 +11,22 @@ import sys
 import duckdb
 
 from backend.api.app.core.config import Settings
-from backend.api.app.core.database import DEFAULT_PROVIDER
+from backend.api.app.core.database import DEFAULT_PROVIDER, FALLBACK_PROVIDER
 from backend.api.app.providers import open_database
 
 
 def check_data(config: Settings) -> str:
-    """Ouvre les données en lecture seule et compte les dossiers du provider par défaut."""
+    """Ouvre les données en lecture seule et compte les dossiers (défaut, sinon CLAIR)."""
     connection = open_database(config)
     try:
-        row = connection.execute(
-            f"SELECT count(*) FROM memory.{DEFAULT_PROVIDER}.dossiers"
-        ).fetchone()
+        count = 0
+        for provider in (DEFAULT_PROVIDER, FALLBACK_PROVIDER):
+            row = connection.execute(f"SELECT count(*) FROM memory.{provider}.dossiers").fetchone()
+            count = row[0] if row else 0
+            if count:
+                break
     finally:
         connection.close()
-    count = row[0] if row else 0
     source = config.DATA_PATH or config.DUCKLAKE_DATA_PATH
     return f"{source} (DuckDB {duckdb.__version__}, {count} dossiers)"
 

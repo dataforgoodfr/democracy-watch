@@ -146,3 +146,26 @@ async def test_get_one(client, database, path, code):
     missing = await client.get(API + path.rsplit("/", 1)[0] + "/inconnu")
     assert missing.status_code == 404
     assert missing.headers["content-type"] == "application/problem+json"
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        # Codes qui existent, avec des enfants.
+        ("/articles?code_dossier=DLR5L17N1", 4),
+        ("/amendements?code_dossier=DLR5L17N1&code_texte=PRJLANR5L17B0001", 3),
+        # Codes qui existent, sans aucun enfant : liste vide, pas une erreur.
+        ("/articles?code_dossier=DLR5L17N2", 0),
+        ("/amendements?code_dossier=DLR5L17N2&code_texte=PIONANR5L17B0003", 0),
+        # Codes inconnus : aussi une liste vide (le filtre ne distingue pas les deux cas).
+        ("/articles?code_dossier=INCONNU", 0),
+        ("/amendements?code_dossier=INCONNU&code_texte=INCONNU", 0),
+    ],
+)
+async def test_lists_empty_for_known_parent_without_children_or_unknown_parent(
+    client, database, path, expected
+):
+    response = await client.get(API + path)
+    assert response.status_code == 200
+    page = response.json()
+    assert (len(page["items"]), page["has_more"]) == (expected, False)
