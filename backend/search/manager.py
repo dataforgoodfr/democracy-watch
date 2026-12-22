@@ -3,14 +3,11 @@ from enum import Enum
 from typing import Any
 
 import meilisearch
-from dotenv import load_dotenv
 from meilisearch.models.task import Task, TaskInfo
 from tqdm import tqdm
 
 from backend.search.constants import INDEX_CONFIGS
 from backend.search.data_collector import DataCollectorDuckDb
-
-load_dotenv()
 
 
 class TaskSelection(Enum):
