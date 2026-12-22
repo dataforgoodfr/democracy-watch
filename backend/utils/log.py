@@ -1,5 +1,5 @@
 """
-from democracy_watch.log import get_logger
+from backend.utils.log import get_logger
 
 log = get_logger(__name__)
 log.info("%s amendements lus", count)
@@ -10,6 +10,23 @@ import os
 
 FORMAT = "%(asctime)s %(levelname)-7s %(name)s : %(message)s"
 DATEFMT = "%H:%M:%S"
+
+
+class ErrorStatusFilter(logging.Filter):
+    """Ne garde que les accès uvicorn dont le statut HTTP est ≥ 400.
+
+    Les enregistrements `uvicorn.access` portent `args = (client, méthode, chemin,
+    version, statut)`.
+    """
+
+    def filter(self, record):
+        args = record.args
+        if isinstance(args, tuple) and len(args) >= 5:
+            try:
+                return int(args[4]) >= 400
+            except TypeError, ValueError:
+                return True
+        return True
 
 
 def get_logger(name):

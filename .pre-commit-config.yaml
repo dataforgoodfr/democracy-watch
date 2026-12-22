@@ -1,3 +1,9 @@
+# pre-commit : contrôles rapides (fichiers, secrets, types).
+# post-commit : reformate les fichiers du dernier commit, sans rien committer.
+# pre-push : contrôles complets, bloquants, sans aucune correction.
+default_install_hook_types: [pre-commit, post-commit, pre-push]
+default_stages: [pre-commit]
+
 default_language_version:
   python: python3.14
 
@@ -27,16 +33,7 @@ repos:
       - id: detect-secrets
         exclude: ^projection/eval/manifest\.json$  # empreinte SHA-256 du corpus, pas un secret
 
-  ## Backend
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.15.14
-    hooks:
-      - id: ruff-check
-        files: ^backend/.*\.py$
-        args: [--fix]
-      - id: ruff-format
-        files: ^backend/.*\.py$
-
+  ## Types (commit et push)
   - repo: local
     hooks:
       - id: ty
@@ -44,32 +41,96 @@ repos:
         entry: uv run ty check
         language: system
         types: [python]
-        files: ^backend/
+        files: ^(backend|pipeline)/
         pass_filenames: false
+        stages: [pre-commit, pre-push]
 
-  ## Frontend
+  ## Formatage après commit
   - repo: local
     hooks:
-      - id: oxlint
-        name: oxlint (frontend)
-        entry: bash -c 'cd frontend && npx oxlint --fix'
+      - id: format-last-commit
+        name: formatage du dernier commit
+        entry: uv run python scripts/hooks/post_commit.py
         language: system
-        files: ^frontend/
-        types_or: [javascript, jsx, ts, tsx, vue]
+        stages: [post-commit]
+        always_run: true
         pass_filenames: false
+        verbose: true
 
-      - id: prettier
-        name: prettier (frontend)
-        entry: bash -c 'cd frontend && npx prettier --write --ignore-unknown "${@#frontend/}"' --
-        language: system
-        files: ^frontend/
-        types_or: [javascript, jsx, ts, tsx, vue, css, json, yaml, markdown]
-
-  ## Pipeline
+  ## Backend et pipeline (push)
   - repo: local
     hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run ruff check backend pipeline
+        language: system
+        stages: [pre-push]
+        files: ^((backend|pipeline)/.*\.py|pyproject\.toml|uv\.lock)$
+        pass_filenames: false
+      - id: ruff-format
+        name: ruff format --check
+        entry: uv run ruff format --check backend pipeline
+        language: system
+        stages: [pre-push]
+        files: ^((backend|pipeline)/.*\.py|pyproject\.toml|uv\.lock)$
+        pass_filenames: false
       - id: sqruff
         name: sqruff (lint SQL pipeline)
-        entry: uv run sqruff lint
+        entry: sh -c 'git ls-files -z -- "pipeline/sql/[0-9]*.sql" | xargs -0 uv run sqruff lint'
         language: system
-        files: ^pipeline/.*\.sql$
+        stages: [pre-push]
+        files: ^(pipeline/sql/[0-9].*\.sql|\.sqruff|\.sqruffignore)$
+        pass_filenames: false
+      - id: sqlfluff
+        name: sqlfluff (lint SQL pipeline, après sqruff)
+        entry: sh -c 'git ls-files -z -- "pipeline/sql/[0-9]*.sql" | xargs -0 -r uv run sqlfluff lint'
+        language: system
+        stages: [pre-push]
+        files: ^(pipeline/sql/[0-9].*\.sql|\.sqlfluff|\.sqlfluffignore)$
+        pass_filenames: false
+      - id: python-tests
+        name: pytest
+        entry: uv run pytest -q
+        language: system
+        stages: [pre-push]
+        files: ^(backend/|pipeline/|projection/|scripts/hooks/|Makefile$|pyproject\.toml$|uv\.lock$)
+        pass_filenames: false
+
+  ## Frontend (push)
+  - repo: local
+    hooks:
+      - id: frontend-lint
+        name: frontend (oxlint)
+        entry: npm --prefix frontend run lint
+        language: system
+        stages: [pre-push]
+        files: ^frontend/
+        pass_filenames: false
+      - id: frontend-format
+        name: frontend (prettier)
+        entry: npm --prefix frontend run format:check
+        language: system
+        stages: [pre-push]
+        files: ^frontend/
+        pass_filenames: false
+      - id: frontend-types
+        name: frontend (types)
+        entry: npm --prefix frontend run typecheck
+        language: system
+        stages: [pre-push]
+        files: ^frontend/
+        pass_filenames: false
+      - id: frontend-build
+        name: frontend (build)
+        entry: npm --prefix frontend run build
+        language: system
+        stages: [pre-push]
+        files: ^frontend/
+        pass_filenames: false
+      - id: frontend-tests
+        name: frontend (vitest)
+        entry: npm --prefix frontend test
+        language: system
+        stages: [pre-push]
+        files: ^frontend/
+        pass_filenames: false

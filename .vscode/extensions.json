@@ -1,0 +1,12 @@
+{
+  "recommendations": [
+    "charliermarsh.ruff",
+    "Quary.sqruff",
+    "dorzey.vscode-sqlfluff",
+    "esbenp.prettier-vscode",
+    "vue.volar",
+    "editorconfig.editorconfig",
+    "oxc.oxc-vscode",
+    "bradlc.vscode-tailwindcss"
+  ]
+}
