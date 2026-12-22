@@ -6,10 +6,10 @@ import pytest
 from meilisearch import Client
 from meilisearch.errors import MeilisearchCommunicationError
 
+from backend.api.app.search.client import MeilisearchSearchClient
 from backend.api.app.search.exceptions import SearchUnavailable
 from backend.api.app.search.interface import SearchProtocol
 from backend.api.app.search.schemas import SearchParams, SearchResponse
-from backend.api.app.search.client import MeilisearchSearchClient
 
 
 class FakeSearchClient:
