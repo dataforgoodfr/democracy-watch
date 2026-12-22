@@ -19,3 +19,12 @@ Closes #<!-- numéro de la tâche (sous-issue) -->
 - [ ] `make check` passe
 - [ ] Aucun secret, dump ou donnée personnelle dans le diff
 - [ ] Si la PR fait avancer un bloc, son état est mis à jour dans `docs/progress_report/` (voir le README du dossier)
+
+## Mesure d'impact
+
+<!-- À générer automatiquement depuis les données de session de l'outil (télémétrie),
+     jamais à la main. Donnée indicative : une session peut couvrir plusieurs PR
+     ou inclure de l'exploration. Pas de check bloquant sur la présence de cette
+     section : on préfère une donnée absente à une donnée inventée. -->
+
+PR écrite avec <!-- préciser le modèle d'IA -->, <!-- ex. 100k --> tokens
