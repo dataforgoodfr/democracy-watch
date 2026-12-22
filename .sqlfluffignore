@@ -1,0 +1,15 @@
+.github
+.pytest_cache
+.ruff_cache
+.venv
+.vscode
+backend
+dbt_packages
+docs
+explo
+frontend
+logs
+projection
+scripts
+target
+tests
