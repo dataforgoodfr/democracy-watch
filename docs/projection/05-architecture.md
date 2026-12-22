@@ -9,24 +9,26 @@ flowchart LR
     E["<b>__init__.py</b><br/>adaptateur"] --> U["<b>usecases.py</b><br/>preview, replay"]
     U --> L["<b>reading.py</b><br/>texte → actions"]
     U --> H["<b>attribution.py</b><br/>qui a écrit quoi"]
+    U --> A
     H --> D
-    L --> A["<b>actions.py</b><br/>les modifications"]
+    L --> A["<b>actions/</b><br/>les modifications"]
     A --> D["<b>domain.py</b><br/>les types"]
     A --> W["<b>writing.py</b><br/>la typographie"]
 ```
 
-Une flèche veut dire « importe ». Aucune ne remonte.
-[`test_architecture.py`](../../projection/algorithms/engine/test_architecture.py) le vérifie.
+Une flèche veut dire « dépend de ». Les dépendances descendent vers `domain.py` et `writing.py`,
+jamais l'inverse. [`test_architecture.py`](../../projection/algorithms/engine/test_architecture.py)
+liste les imports permis.
 
 | Module | Contient | Ne connaît pas |
 |---|---|---|
 | `domain.py` | les types et le port `Action` | les autres modules |
 | `writing.py` | les règles sur les chaînes | les autres modules |
-| `actions.py` | une classe par modification | les formules des amendements |
+| `actions/` | une classe par verbe et par granularité | les formules des amendements |
 | `reading.py` | les formules reconnues | l'ordre des votes |
 | `attribution.py` | l'origine de chaque mot | les amendements |
 | `usecases.py` | les deux cas d'usage | les champs de la source |
-| `__init__.py` | la conversion depuis les données | les règles de modification |
+| `__init__.py` | la conversion depuis les données (champs, HTML) | les règles de modification |
 
 ## Les actions
 
@@ -37,15 +39,34 @@ class Action(Protocol):
     def apply(self, article: Article) -> Article: ...  # lève Refusal
 ```
 
-| Action | Fait | Exemple de formule |
-|---|---|---|
-| `Replace` | remplace ou supprime des mots | substituer, supprimer les mots |
-| `Insert` | ajoute des mots | après le mot, insérer ; compléter |
-| `ReplaceTail` | réécrit ou supprime la fin | rédiger ainsi la fin |
-| `InsertLines` | ajoute des alinéas | après l'alinéa 2, insérer |
-| `ReplaceLines` | réécrit ou supprime des alinéas ou l'article | rédiger ainsi, supprimer |
+Chaque action est un verbe appliqué à une granularité : des mots, la fin d'un passage, des
+alinéas ou l'article.
 
-Pour ajouter une modification : une classe dans `actions.py`, une formule dans `reading.py`, un test.
+| Granularité | Remplacer | Supprimer | Insérer |
+|---|---|---|---|
+| mots ([`words.py`](../../projection/algorithms/engine/actions/words.py)) | `ReplaceWords` | `DeleteWords` | `InsertWords` |
+| fin d'un passage (`words.py`) | `RewriteTail` | `DeleteTail` | |
+| alinéas ([`lines.py`](../../projection/algorithms/engine/actions/lines.py)) | `RewriteLines` | `DeleteLines` | `InsertLines` |
+| article (`lines.py`) | `RewriteArticle` | `DeleteArticle` | |
+
+| Action | Exemple de formule |
+|---|---|
+| `ReplaceWords` | substituer au mot : « deux » le mot : « trois » ; rédiger ainsi la phrase |
+| `DeleteWords` | supprimer les mots ; supprimer la dernière phrase |
+| `InsertWords` | après le mot, insérer ; au début, insérer ; compléter |
+| `RewriteTail` | après le mot : « est », rédiger ainsi la fin de l'alinéa |
+| `DeleteTail` | après le mot : « est », supprimer la fin de l'alinéa |
+| `RewriteLines` | rédiger ainsi l'alinéa 2 |
+| `DeleteLines` | supprimer l'alinéa 2 |
+| `InsertLines` | après l'alinéa 2, insérer l'alinéa suivant |
+| `RewriteArticle` | rédiger ainsi cet article ; rétablir cet article |
+| `DeleteArticle` | supprimer cet article |
+
+Les actions sur des mots partagent `WordAction`, qui trouve l'alinéa, la phrase et l'ancre :
+chacune ne dit que le passage qu'elle remplace. Après `RewriteArticle` ou `DeleteArticle`, les
+amendements suivants ne peuvent plus modifier l'article.
+
+Pour ajouter une modification : une classe dans `actions/`, une formule dans `reading.py`, un test.
 
 ## Les cas d'usage
 
