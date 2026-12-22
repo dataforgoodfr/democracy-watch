@@ -1,6 +1,6 @@
 import pandas as pd
 from duckdb import DuckDBPyConnection
-from duckdb.experimental.spark import DataFrame
+from pandas import DataFrame
 
 
 class DataCollectorDuckDb:
