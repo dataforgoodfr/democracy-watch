@@ -12,7 +12,7 @@ annotations, pas à la structure.
 
 | Emoji | Classe | Sens |
 | --- | --- | --- |
-| ✅ | `done` | Fait et mergé sur `main` |
+| ✅ | `done` | Fait : mergé sur `main`, ou inclus dans la PR qui modifie ce rapport |
 | 🚧 | `wip` | Commencé : une partie est mergée, ou une PR est ouverte |
 | ⏳ | `todo` | Rien dans le repo |
 | ⚠️ | `blocked` | Bloqué (dire par quoi dans une note) |

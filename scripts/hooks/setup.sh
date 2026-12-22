@@ -74,3 +74,6 @@ command -v prek >/dev/null 2>&1 || fail 'prek reste introuvable après installat
 printf '%s\n' 'Activation des hooks pre-commit, post-commit et pre-push…'
 prek install --hook-type pre-commit --hook-type post-commit --hook-type pre-push
 printf '%s\n' 'Hooks activés. Aucun contrôle ni installation des dépendances du projet exécuté.'
+if [ ! -d frontend/node_modules ]; then
+    printf '%s\n' 'Dépendances du frontend absentes : lancer make install-front.'
+fi
