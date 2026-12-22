@@ -18,7 +18,7 @@ from .organes.router import router as organes_router
 from .personnes.router import router as personnes_router
 from .providers import open_database
 
-# from .search.router import router as search_router
+from .search.router import router as search_router
 from .textes.router import router as textes_router
 
 
@@ -51,7 +51,7 @@ def create_app(config: Settings | None = None) -> FastAPI:
         responses=ERROR_RESPONSES,
     )
     for router in (
-        # search_router,
+        search_router,
         # Travail législatif, du haut vers le bas de la hiérarchie.
         dossiers_router,
         textes_router,
