@@ -22,9 +22,11 @@ dependencies = [
     "pydantic>=2.14.2", # api
     "pydantic-settings>=2.2.1", # api (configuration)
     "pyjwt[crypto]>=2.8.0", # api (authentification JWT à venir)
+    "python-dotenv>=1.2.4", # recherche (indexation Meilisearch)
     "requests>=2.32.3", # projection
     "sqlalchemy[asyncio]>=2.0.30", # api (base Postgres de l'application, à venir)
     "sqlmodel>=0.0.48", # api (modèles de la base Postgres, à venir)
+    "tqdm>=4.70.2", # recherche (indexation Meilisearch)
     "uvicorn>=0.54.0", # api (serveur)
 ]
 
