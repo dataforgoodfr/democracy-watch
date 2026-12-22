@@ -131,9 +131,9 @@ class DataCollectorDuckDb:
             "date_promulgation",
         ]
         data = DataCollectorDuckDb.datetime_transformer(data, date_cols)
-        df = data.where(pd.notna(data), "")
+        data = data.astype(object).where(pd.notna(data), None)
 
-        return df.to_dict("records")
+        return data.to_dict("records")
 
     def collect_articles(self) -> list[dict]:
         """
@@ -148,10 +148,10 @@ class DataCollectorDuckDb:
         """
         query = self.query_articles()
         data = self.conn.execute(query).fetchdf()
-        df = data.where(pd.notna(data), "")
-        df["id"] = range(len(df))
+        data["id"] = range(len(data))
+        data = data.astype(object).where(pd.notna(data), None)
 
-        return df.to_dict("records")
+        return data.to_dict("records")
 
     def collect_amendements(self) -> list[dict]:
         """
@@ -168,9 +168,9 @@ class DataCollectorDuckDb:
         data = self.conn.execute(query).fetchdf()
         date_cols = ["date_depot", "date_denouement"]
         data = DataCollectorDuckDb.datetime_transformer(data, date_cols)
-        df = data.where(pd.notna(data), "")
+        data = data.astype(object).where(pd.notna(data), None)
 
-        return df.to_dict("records")
+        return data.to_dict("records")
 
     @staticmethod
     def datetime_transformer(df: DataFrame, cols_name: list[str]) -> DataFrame:
@@ -191,5 +191,5 @@ if __name__ == "__main__":
 
     conn = connect()
     data_collector = DataCollectorDuckDb(conn)
-    res = data_collector.collect_articles()
+    res = data_collector.collect_dossiers()
     print(res[0])
