@@ -1,5 +1,6 @@
 import pytest
 
+from projection.algorithms.base import Change, Preview
 from projection.algorithms.engine import Engine
 
 LINES = ["Le maire agit. Il rend compte au conseil.", "Le délai est de deux mois.", "Fin."]
@@ -259,3 +260,40 @@ def test_instructions_do_not_create_articles(body):
 def test_article_about_a_code_chapter_is_created():
     body = "Au chapitre III du code, il est inséré un article."
     assert len(Engine().predict([], [amendment(body, label="APRÈS ART. 2")])) == 1
+
+
+def preview(body, **fields):
+    return Engine().preview([{"numero": "2", "lignes": LINES}], amendment(body, **fields))
+
+
+def test_preview_gives_the_changed_alineas():
+    assert preview("À l’alinéa 2, substituer au mot : « deux », le mot : « trois ».") == Preview(
+        (Change("2", 2, None, SECOND, "Le délai est de trois mois."),)
+    )
+
+
+def test_preview_places_an_added_alinea():
+    changes = preview("Après l’alinéa 1, insérer l’alinéa suivant :\n« Un. »").changes
+
+    assert changes == (Change("2", None, 1, None, "Un."),)
+
+
+def test_preview_of_a_new_article():
+    changes = preview("Un article.", label="APRÈS ART. 2").changes
+
+    assert changes == (Change(None, None, None, None, "Un article."),)
+
+
+def test_preview_says_why_nothing_changes():
+    result = preview("Supprimer le mot : « absent ».")
+
+    assert (result.changes, result.reason) == ((), "citation_absente")
+    assert result.instruction == "Supprimer le mot : « absent »."
+    assert preview("Supprimer cet article.", parent_uid="A0").reason == "sous_amendement"
+
+
+def test_preview_treats_a_deleted_article_as_empty():
+    entree = [{"numero": "2", "lignes": LINES, "supprime": True}]
+    result = Engine().preview(entree, amendment("Supprimer l’alinéa 3."))
+
+    assert (result.changes, result.reason) == ((), "article_introuvable")
