@@ -82,6 +82,18 @@ class MeilisearchManager:
         """
         return self.client.get_task(task_uid)
 
+    def get_all_indexes(self) -> list[str]:
+        """
+        Get the list of all indexes in the meilisearch.
+
+        Arguments:
+            None
+
+        Returns:
+            list: List of indexes
+        """
+        return [idx.uid for idx in self.client.get_indexes()["results"]]
+
     def ensure_indexes(self):
         """
         Permet de vérifier et de créer des index s'ils n'existent pas avec le nom et la primary
@@ -103,6 +115,19 @@ class MeilisearchManager:
                 print(f'Creating index "{index_name}"...')
                 task = self.client.create_index(index_name, {"primaryKey": params["primary_key"]})
                 self.client.wait_for_task(task.task_uid)
+
+    def _remove_index(self, index_name: str) -> TaskInfo:
+        """
+        Remove an existing index given an index name.
+
+        Arguments:
+            index_name: Name of the index
+
+        Returns:
+            task: Information about the task
+        """
+        task = self.client.delete_index(index_name)
+        return task
 
     def _index_dossiers(self, index_name: str = "dossiers") -> TaskInfo:
         """
@@ -178,16 +203,14 @@ class MeilisearchManager:
 
 if __name__ == "__main__":
     # uv run --with "duckdb==2.0.1" python -m backend.search.manager
-
-    from dotenv import load_dotenv
-
     from pipeline.commit.ducklake.lake import connect
 
-    load_dotenv()
     conn = connect()
     data_collector = DataCollectorDuckDb(conn)
     task = TaskSelection.SEARCH
     manager = MeilisearchManager(task, data_collector)
-    # task = manager._index_amendements()
-    res = manager.search_index(index_name="amendements", query="jeux vidéos")
-    print(res[0])
+    task = manager._index_articles()
+    task = manager._index_dossiers()
+    task = manager._index_amendements()
+    # res = manager.search_index(index_name="amendements", query="jeux vidéos")
+    # print(res[0])
