@@ -5,6 +5,9 @@
 **Ce qu'il faut retenir**
 
 - On produit **deux images Docker** : `backend` (FastAPI) et `frontend` (Nuxt).
+- Seul le **front** est exposé (Ingress TLS sur `/`) : l'API est un Service
+  interne, appelé par le front côté serveur (proxy Nitro) — jamais par le
+  navigateur (`backend/api/FRONTEND.md`).
 - Postgres et Meilisearch tournent **dans notre namespace**.
 - La pipeline **ne tourne pas dans le cluster** : c'est une GitHub Action planifiée
 
@@ -19,7 +22,6 @@ flowchart TB
         PG[("Postgres<br/>ducklake_catalog + app")]
         MEILI[("Meilisearch")]
         ING -- "/" --> FRONT
-        ING -- "/api" --> BACK
         FRONT -- "SSR · URL interne" --> BACK
         BACK --> PG
         BACK --> MEILI
