@@ -32,6 +32,16 @@ adaptateur, une table du modèle ou une route de l'API), proposer à l'utilisate
 son état en suivant `docs/progress_report/README.md`, avec la PR en commentaire `%%`. Ne pas
 modifier la structure des schémas.
 
+## Mesure d'impact
+
+Chaque PR remplit la section « Mesure d'impact » du template (`.github/pull_request_template.md`) :
+tokens dépensés et modèle utilisé, au format « PR écrite avec [modèle d'IA], 100k tokens ».
+L'information est générée automatiquement depuis les données de session de l'outil (télémétrie),
+jamais saisie à la main ni inventée ; elle est indicative (une session peut couvrir plusieurs PR
+ou inclure de l'exploration). Pas de check bloquant sur sa présence : on préfère une donnée absente
+à une donnée inventée. Ne jamais exagérer ou sous-évaluer le compteur : honnêteté et transparence,
+pour optimiser le volume de tokens dépensés.
+
 ## Avant de rendre la main
 
 ```bash

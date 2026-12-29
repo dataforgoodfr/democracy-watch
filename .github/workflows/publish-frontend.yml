@@ -1,0 +1,56 @@
+# Publication de l'image Docker frontend sur ghcr.io.
+# - push sur main (si frontend/ change) : tags {sha} + prod-latest
+# - workflow_dispatch (branche quelconque, test manuel) : tag {sha} uniquement
+# Le déploiement automatique est piloté par le tag {sha} (Argo CD Image Updater).
+name: "Publication : image frontend"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/publish-frontend.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Login au registre ghcr.io
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tags de l'image
+        id: tags
+        run: |
+          image="ghcr.io/${{ github.repository }}/frontend"
+          {
+            echo "tags<<EOF"
+            echo "${image}:${{ github.sha }}"
+            if [ "${{ github.event_name }}" = "push" ]; then
+              echo "${image}:prod-latest"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build et push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: frontend
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
