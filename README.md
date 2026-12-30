@@ -72,9 +72,10 @@ Le corpus est publié en deux fichiers, `dev.jsonl` et `test.jsonl`, chacun avec
 le manifeste. En local, on ne télécharge que `dev` : `test` ne sert qu'à la comparaison finale, en
 CI (`download --split test`).
 
-En CI, les PR en brouillon ne sont pas évaluées : pendant le développement, on évalue `dev` en
-local. Une fois la PR prête pour relecture, chaque push est évalué sur `dev` et `test` ; les
-scores sont dans le résumé du job.
+En CI, `main` évalue tous les algorithmes sur `dev` et `test`. Sur une PR, seuls les algorithmes
+touchés sont évalués : sur `dev` dès le brouillon, puis sur `dev` et `test` une fois la PR prête
+pour relecture. Les scores sont dans le résumé du job et publiés sur Hugging Face (`latest/` garde
+`main` + les PR ouvertes ; `scores/` garde l'historique par commit).
 
 ### Publier une nouvelle version du corpus
 
