@@ -86,6 +86,9 @@ touchés (tous si du code partagé change) tournent : sur `dev` dès le brouillo
 retirée de `latest/` (l'historique par commit reste dans `scores/`). Les scores sont aussi dans le
 résumé du job (onglet « Summary » du run), pas en commentaire de la PR.
 
+Pour lire les scores publiés, ouvrir `projection/tools/leaderboard/index.html` dans un navigateur :
+le classement de `main`, l'écart de chaque branche avec `main` et l'évolution d'un algorithme.
+
 ## Annexe : les formats de `predict`
 
 ```python
