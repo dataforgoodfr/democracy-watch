@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Classement des algos de projection</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Lit les scores publiés par la CI (.github/workflows/eval.yml) à chaque ouverture : rien à construire. -->
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#15171a);--ink:light-dark(#16181d,#eceef1);--mut:light-dark(#5b6270,#a3aab6);--rule:light-dark(#dcdfe4,#343840);--soft:light-dark(#f1f3f6,#22252a);--main:light-dark(#1f4fd1,#8fb0ff);--up:light-dark(#11713b,#6fd39a);--down:light-dark(#b3261e,#ff9d94)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1040px;margin:auto;padding:32px 20px 64px}
+h1{font-size:32px;line-height:1.1;margin:0 0 8px;text-wrap:balance}
+h2{font-size:21px;margin:40px 0 4px}
+p{margin:0 0 12px;max-width:72ch}.mut{color:var(--mut);font-size:14px}
+.bar{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;margin:16px 0}
+label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:8px 10px;min-height:44px;max-width:100%}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:9px 12px;border-bottom:1px solid var(--rule);white-space:nowrap}
+th{font-size:14px;color:var(--mut);font-weight:600}
+th:first-child,td:first-child,.left{text-align:left}
+td.key{font-weight:700}.up{color:var(--up)}.down{color:var(--down)}
+td small{display:block;font-size:13px}
+button.link{font:inherit;color:var(--main);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-align:left}
+a{color:var(--main)}:focus-visible{outline:2px solid var(--main);outline-offset:2px}
+details{margin-top:14px}summary{cursor:pointer;color:var(--mut);font-size:14px}
+svg{display:block;width:100%;height:220px;margin:12px 0}
+svg text{font-size:13px;fill:var(--mut)}
+#error{background:var(--soft);padding:14px 16px;border-radius:6px}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:10px 0;font-size:14px}dt{font-weight:600}dd{margin:0;color:var(--mut)}
+</style>
+</head>
+<body>
+<main>
+<h1>Classement des algos de projection</h1>
+<p>Moyenne par article, de 0 à 1, sur les articles que le texte officiel modifie. Le score à regarder d'abord est « words f1 ».</p>
+<div class="bar">
+  <label>Jeu <select id="split"><option value="dev">dev (mise au point)</option><option value="test">test (comparaison finale)</option></select></label>
+  <label id="corpusLabel" hidden>Corpus <select id="corpus"></select></label>
+</div>
+<p id="error" role="alert" hidden></p>
+<p id="status" class="mut" role="status">Chargement des scores…</p>
+<div id="content" hidden>
+  <h2>Sur main</h2>
+  <p id="reference" class="mut"></p>
+  <div class="scroll"><table id="ranking"></table></div>
+
+  <h2>Branches en cours</h2>
+  <p class="mut">Dernier score de chaque branche, et son écart avec main.</p>
+  <div class="scroll"><table id="branches"></table></div>
+  <details id="oldBox"><summary></summary><div class="scroll"><table id="old"></table></div></details>
+
+  <h2 id="evolution">Évolution d'un algo</h2>
+  <div class="bar">
+    <label>Algo <select id="algorithm"></select></label>
+    <label>Branche <select id="branch"></select></label>
+  </div>
+  <div id="chart"></div>
+  <div class="scroll"><table id="history"></table></div>
+
+  <h2>Lire les scores</h2>
+  <dl>
+    <dt>words f1</dt><dd>Part de mots en commun avec le texte officiel : baisse si l'algo en oublie ou en ajoute.</dd>
+    <dt>presence</dt><dd>L'article est gardé, créé ou supprimé à bon escient.</dd>
+    <dt>identical</dt><dd>L'article prédit est exactement le texte officiel. Un seul mot faux et il compte comme raté.</dd>
+  </dl>
+</div>
+</main>
+<script>
+{
+const DATASET = "DataForGood/democracy-watch-projection-eval-results";
+const TREE = `https://huggingface.co/api/datasets/${DATASET}/tree/main/`;
+const FILE = `https://huggingface.co/datasets/${DATASET}/resolve/main/`;
+const COMMIT = "https://github.com/dataforgoodfr/democracy-watch/commit/";
+// Avant cette date (#279), une branche publiait aussi les algos qu'elle ne modifiait pas
+const ONLY_CHANGED_SINCE = "2026-12-30T12:39:00Z";
+const SCORES = [["words_f1", "words f1"], ["presence", "presence"], ["identical", "identical"]];
+
+const $ = id => document.getElementById(id);
+const number = (v, sign) => typeof v === "number" ? v.toLocaleString("fr-FR", {
+  minimumFractionDigits: 4, maximumFractionDigits: 4, signDisplay: sign ? "exceptZero" : "auto" }) : "–";
+const day = d => d ? new Date(d).toLocaleString("fr-FR", {day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit"}) : "date inconnue";
+const byDate = (a, b) => (a.date || "").localeCompare(b.date || "");
+
+// Les valeurs lues sont du texte, jamais du HTML
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+function fill(table, heads, rows) {
+  table.replaceChildren(
+    el("thead", {}, el("tr", {}, ...heads.map(([text, left]) => el("th", {scope: "col", className: left ? "left" : ""}, text)))),
+    el("tbody", {}, ...rows.map(cells => el("tr", {}, ...cells))));
+}
+function scoreCells(row, reference) {
+  return SCORES.map(([key], i) => {
+    const cell = el("td", {className: i ? "" : "key"}, number(row[key]));
+    if (reference) {
+      const gap = Math.round((row[key] - reference[key]) * 1e4) / 1e4;
+      cell.append(el("small", {className: gap > 0 ? "up" : gap < 0 ? "down" : "mut"}, gap ? number(gap, true) : "="));
+    }
+    return cell;
+  });
+}
+const same = (a, b) => SCORES.every(([key]) => a[key] === b[key]);
+const commitLink = row => el("a", {href: COMMIT + encodeURIComponent(row.commit), target: "_blank", rel: "noopener"}, row.commit.slice(0, 7));
+
+async function get(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Hugging Face répond ${response.status}`);
+  return response;
+}
+async function list(folder) {
+  const paths = [];
+  let url = `${TREE}${folder}?recursive=true`;
+  while (url) {
+    const response = await get(url);
+    paths.push(...(await response.json()).filter(f => f.type === "file" && f.path.endsWith(".jsonl")).map(f => f.path));
+    url = /<([^>]+)>;\s*rel="next"/.exec(response.headers.get("Link") || "")?.[1];
+  }
+  return paths;
+}
+const cache = new Map();
+function read(path) {
+  if (!cache.has(path)) {
+    const url = FILE + path.split("/").map(encodeURIComponent).join("/");
+    const rows = get(url).then(r => r.text()).then(text => text.split("\n").filter(Boolean).map(JSON.parse).filter(r => r.subset === "changed"));
+    rows.catch(() => cache.delete(path));
+    cache.set(path, rows);
+  }
+  return cache.get(path);
+}
+const readAll = async paths => (await Promise.all(paths.map(read))).flat();
+
+let latest = [], scores = [], mainRows = {};
+let turn = 0;  // ignore la réponse d'un choix déjà remplacé
+
+function option(select, values, wanted) {
+  select.replaceChildren(...values.map(v => el("option", {value: v}, v)));
+  select.value = values.includes(wanted) ? wanted : values[0];
+}
+function fail(error) {
+  $("status").hidden = true;
+  $("error").hidden = false;
+  $("error").textContent = `Impossible de lire les scores (${error.message}). Recharge la page dans un instant.`;
+}
+
+async function showSplit() {
+  const mine = ++turn;
+  const prefix = `${$("corpus").value}/${$("split").value}/`;
+  const rows = await readAll(latest.filter(p => p.startsWith(`latest/${prefix}`)));
+  if (mine !== turn) return;
+  const reference = rows.filter(r => r.branch === "main").sort((a, b) => b.words_f1 - a.words_f1);
+  mainRows = Object.fromEntries(reference.map(r => [r.algorithm, r]));
+
+  $("reference").textContent = reference.length
+    ? `${reference[0].articles} articles, évalués le ${day(reference[0].date)}.` : "Pas encore de score de main pour ce corpus.";
+  fill($("ranking"), [["Algo", true], ...SCORES.map(([, name]) => [name])],
+    reference.map(r => [el("td", {}, r.algorithm), ...scoreCells(r)]));
+
+  const heads = [["Algo", true], ["Branche", true], ...SCORES.map(([, name]) => [name]), ["Évalué le"]];
+  const line = r => [
+    el("td", {}, el("button", {type: "button", className: "link", onclick: () => select(r.algorithm, r.branch, true)}, r.algorithm)),
+    el("td", {className: "left"}, r.branch), ...scoreCells(r, mainRows[r.algorithm]), el("td", {}, day(r.date))];
+  const others = rows.filter(r => r.branch !== "main").sort((a, b) => byDate(b, a));
+  const recent = others.filter(r => (r.date || "") >= ONLY_CHANGED_SINCE);
+  const old = others.filter(r => !recent.includes(r) && !(mainRows[r.algorithm] && same(r, mainRows[r.algorithm])));
+  if (recent.length) fill($("branches"), heads, recent.map(line));
+  else $("branches").replaceChildren(el("tbody", {}, el("tr", {}, el("td", {className: "mut"}, "Aucune branche évaluée pour l'instant."))));
+  $("oldBox").hidden = !old.length;
+  $("oldBox").querySelector("summary").textContent = `${old.length} scores d'avant le 30 décembre 2026, souvent d'anciennes versions de l'algo`;
+  fill($("old"), heads, old.map(line));
+
+  const branches = [...new Set(scores.filter(p => p.startsWith(`scores/${prefix}`)).map(p => p.slice(`scores/${prefix}`.length).replace(/\/[^/]+$/, "")))].sort();
+  const algorithms = [...new Set(rows.map(r => r.algorithm))].sort();
+  option($("algorithm"), algorithms, $("algorithm").value || recent[0]?.algorithm || reference[0]?.algorithm);
+  option($("branch"), branches, $("branch").value || recent[0]?.branch || "main");
+  $("status").hidden = $("error").hidden = true;
+  $("content").hidden = false;
+  await showHistory();
+}
+
+async function showHistory() {
+  const mine = ++turn;
+  const algorithm = $("algorithm").value, branch = $("branch").value;
+  const folder = `scores/${$("corpus").value}/${$("split").value}/${branch}/`;
+  const paths = scores.filter(p => p.startsWith(folder) && !p.slice(folder.length).includes("/"));
+  const rows = (await readAll(paths)).filter(r => r.algorithm === algorithm).sort(byDate);
+  if (mine !== turn) return;
+  if (!rows.length) {
+    $("chart").replaceChildren();
+    $("history").replaceChildren(el("tbody", {}, el("tr", {}, el("td", {className: "mut"}, `${algorithm} n'a pas été évalué sur ${branch}.`))));
+    return;
+  }
+  // Du plus récent au plus ancien, chaque version comparée à celle d'avant
+  fill($("history"), [["Commit", true], ...SCORES.map(([, name]) => [name]), ["Évalué le"]],
+    rows.map((r, i) => [el("td", {}, commitLink(r)), ...scoreCells(r, rows[i - 1]), el("td", {}, day(r.date))]).reverse());
+  draw(rows, branch === "main" ? null : mainRows[algorithm]);
+}
+
+function draw(rows, reference) {
+  if (rows.length < 2) return $("chart").replaceChildren();
+  const svg = (tag, attributes, text = "") => {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    node.textContent = text;
+    return node;
+  };
+  const width = Math.max(300, $("chart").clientWidth), height = 220, left = 62, right = 16, top = 26, bottom = 30;
+  const values = rows.map(r => r.words_f1).concat(reference ? reference.words_f1 : []);
+  const low = Math.min(...values), high = Math.max(...values), margin = Math.max((high - low) * 0.15, 0.0005);
+  const y = v => top + (high + margin - v) / (high - low + 2 * margin) * (height - top - bottom);
+  const x = i => left + i / (rows.length - 1) * (width - left - right);
+  const root = svg("svg", {viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": "Words f1 à chaque version, de la plus ancienne à la plus récente"});
+  for (const v of high === low ? [high] : [low, high])
+    root.append(svg("line", {x1: left, x2: width - right, y1: y(v), y2: y(v), stroke: "var(--rule)"}), svg("text", {x: left - 8, y: y(v) + 4, "text-anchor": "end"}, number(v)));
+  if (reference)
+    root.append(svg("line", {x1: left, x2: width - right, y1: y(reference.words_f1), y2: y(reference.words_f1), stroke: "var(--mut)", "stroke-dasharray": "5 4"}),
+      svg("text", {x: width - right, y: y(reference.words_f1) - 6, "text-anchor": "end"}, "main"));
+  root.append(svg("polyline", {points: rows.map((r, i) => `${x(i)},${y(r.words_f1)}`).join(" "), fill: "none", stroke: "var(--main)", "stroke-width": 2}));
+  rows.forEach((r, i) => {
+    const dot = svg("circle", {cx: x(i), cy: y(r.words_f1), r: 4.5, fill: "var(--main)"});
+    dot.append(svg("title", {}, `${r.commit.slice(0, 7)} : ${number(r.words_f1)}`));
+    root.append(dot);
+  });
+  root.append(svg("text", {x: left, y: height - 8}, "plus ancien"), svg("text", {x: width - right, y: height - 8, "text-anchor": "end"}, "plus récent"));
+  $("chart").replaceChildren(el("p", {className: "mut"}, "words f1 à chaque version"), root);
+}
+
+function select(algorithm, branch, scroll) {
+  $("algorithm").value = algorithm;
+  $("branch").value = branch;
+  showHistory().catch(fail);
+  if (scroll) $("evolution").scrollIntoView();
+}
+
+async function start() {
+  [latest, scores] = await Promise.all([list("latest"), list("scores")]);
+  // Un corpus = nom/version ; le plus récemment évalué sur main d'abord
+  const corpora = [...new Set(latest.map(p => p.split("/").slice(1, 3).join("/")))];
+  const dates = await Promise.all(corpora.map(async c => {
+    const path = `latest/${c}/dev/main.jsonl`;
+    return latest.includes(path) ? (await read(path))[0]?.date || "" : "";
+  }));
+  const date = Object.fromEntries(corpora.map((c, i) => [c, dates[i]]));
+  corpora.sort((a, b) => date[b].localeCompare(date[a]));
+  option($("corpus"), corpora);
+  $("corpusLabel").hidden = corpora.length < 2;
+  await showSplit();
+}
+$("split").onchange = $("corpus").onchange = () => showSplit().catch(fail);
+$("algorithm").onchange = $("branch").onchange = () => showHistory().catch(fail);
+let resize;
+addEventListener("resize", () => { clearTimeout(resize); resize = setTimeout(() => $("content").hidden || showHistory().catch(fail), 200); });
+start().catch(fail);
+}
+</script>
+</body>
+</html>
