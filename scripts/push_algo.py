@@ -3,8 +3,8 @@
     uv run python -m scripts.push_algo regex_v1 "gère les renvois au même alinéa"
     make push-algo algo=regex_v1 m="gère les renvois au même alinéa"
 
-Seuls les fichiers déjà suivis par git (ou ajoutés avec `git add`) du dossier de l'algorithme sont
-commités. Un score en baisse ne bloque rien : un essai raté se garde aussi. La PR, elle, s'ouvre à
+Seul le dossier de l'algorithme est commité ; ses nouveaux fichiers sont à ajouter avant, avec
+`git add`. Un score en baisse ne bloque rien : un essai raté se garde aussi. La PR, elle, s'ouvre à
 la main, une fois.
 
 Le score est noté à la fin du message de commit (« Score-dev: … »). La commande le relit dans git
@@ -51,10 +51,17 @@ def check(algorithm: str, message: str) -> str:
     if others := [name for name in modified if not name.startswith(folder)]:
         # L'évaluation locale en tiendrait compte, pas celle de la CI
         raise SystemExit("Commit these files yourself first:\n  " + "\n  ".join(others))
-    if untracked := files("ls-files", "--others", "--exclude-standard", "-z", "--", folder):
+    untracked = files("ls-files", "--others", "--exclude-standard", "-z", "--", folder)
+    if missing := [name for name in untracked if not name.endswith(".md")]:
+        # Évalués ici, mais absents du commit : le score ne serait pas celui du code poussé
+        raise SystemExit("Untracked files, git add or move them first:\n  " + "\n  ".join(missing))
+    if untracked:
         print("Not included (use git add to include them):\n  " + "\n  ".join(untracked))
     if not modified:
         raise SystemExit(f"Nothing to commit in {folder}")
+    if not git("branch", "--remotes", "--list", "origin/main").strip():
+        # Le début de la branche, pour print_versions
+        raise SystemExit("origin/main is missing: git fetch origin main:refs/remotes/origin/main")
     return branch
 
 
@@ -78,6 +85,15 @@ def evaluate(algorithm: str) -> str:
     return " ".join([f"corpus={row['version']}", *values])
 
 
+def read_score(trailer: str) -> tuple[str, list[float]] | None:
+    """(corpus, scores) notés par evaluate ; None si absents ou modifiés à la main."""
+    pairs = dict(pair.split("=", 1) for pair in trailer.split() if "=" in pair)
+    try:
+        return pairs["corpus"], [float(pairs[key]) for key in SCORES]
+    except KeyError, ValueError:
+        return None
+
+
 def print_versions(algorithm: str) -> None:
     """Les commits de la branche qui touchent l'algorithme, du plus ancien au plus récent."""
     fields = f"%h%x1f%s%x1f%(trailers:key={TRAILER},valueonly,separator=%x20)"
@@ -85,17 +101,18 @@ def print_versions(algorithm: str) -> None:
     log = git("log", "--reverse", f"--format={fields}", "origin/main..HEAD", "--", folder)
     print(f"\nVersions of {algorithm} on this branch (dev, articles with changes)")
     print(f"  {'commit':<12}" + "".join(f"{key:>11}" for key in SCORES) + "  message")
-    previous: dict[str, str] = {}
+    previous = None
     change = ""
     for line in log.splitlines():
         commit, subject, trailer = line.split("\x1f")
-        score = dict(pair.split("=", 1) for pair in trailer.split() if "=" in pair)
-        cells = "".join(f"{score.get(key, '-'):>11}" for key in SCORES)
+        score = read_score(trailer)
+        values = [f"{value:.4f}" for value in score[1]] if score else ["-"] * len(SCORES)
+        cells = "".join(f"{value:>11}" for value in values)
         print(f"  {commit:<12}{cells}  {subject.removeprefix(f'{algorithm} : ')}")
         change = ""
-        if score and previous.get("corpus") == score["corpus"]:  # sinon, pas comparable
-            gaps = [float(score[key]) - float(previous[key]) for key in SCORES]
-            change = "".join(f"{gap:>+11.4f}" for gap in gaps)
+        if score and previous and score[0] == previous[0]:  # même corpus, sinon pas comparable
+            pairs = zip(score[1], previous[1], strict=True)
+            change = "".join(f"{new - old:>+11.4f}" for new, old in pairs)
         previous = score or previous
     if change:
         print(f"  {'vs previous':<12}{change}")

@@ -66,7 +66,7 @@ check: lint test ## Tout vérifier avant une PR : lint puis tests
 
 ##@ Algorithmes de projection
 push-algo: ## Évaluer un algo sur dev, puis committer et pousser son dossier (algo=nom m="message")
-	@$(UV) run python -m scripts.push_algo "$$algo" "$$m"
+	@$(UV) run python -m scripts.push_algo -- "$$algo" "$$m"
 
 ##@ Docker
 docker-up: ## Construire et démarrer les conteneurs

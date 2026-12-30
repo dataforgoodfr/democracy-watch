@@ -131,6 +131,12 @@ def test_no_gap_between_two_corpora(evaluated, capsys):
         (lambda: git("switch", "--detach"), ["regex_v1", "essai"], "Switch to a branch"),
         (lambda: SHARED.write_text("x = 3\n"), ["regex_v1", "essai"], "base.py"),
         (lambda: git("restore", "."), ["regex_v1", "essai"], "Nothing to commit"),
+        (lambda: ALGO.with_name("aide.py").touch(), ["regex_v1", "essai"], "aide.py"),
+        (
+            lambda: git("update-ref", "-d", "refs/remotes/origin/main"),
+            ["regex_v1", "essai"],
+            "git fetch",
+        ),
     ],
 )
 def test_refuses_before_evaluating(evaluated, prepare, arguments, error):
@@ -153,6 +159,37 @@ def test_failed_evaluation_commits_nothing(evaluated, monkeypatch):
     assert git("rev-parse", "HEAD") == before
 
 
+def test_failed_commit_pushes_nothing(evaluated, monkeypatch, tmp_path):
+    hook = tmp_path / "hooks" / "pre-commit"
+    hook.parent.mkdir()
+    hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    hook.chmod(0o755)
+    monkeypatch.setenv("GIT_CONFIG_VALUE_3", str(hook.parent))  # core.hooksPath
+    with pytest.raises(SystemExit, match="Commit failed"):
+        push_algo.main(["regex_v1", "essai"])
+    assert git("ls-remote", "origin", "epic-3/essai") == ""
+
+
+@pytest.mark.parametrize(
+    "trailer", ["", "corpus=x", "identical=1", "corpus=x identical=? presence=1 words_f1=1"]
+)
+def test_unreadable_score(trailer):
+    assert push_algo.read_score(trailer) is None
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [("echo '[{}]'", True), ("echo '[]'", False), ("exit 1", False), (None, False)],
+)
+def test_has_open_pr(monkeypatch, tmp_path, command, expected):
+    """Un faux gh, ou aucun."""
+    if command:
+        (tmp_path / "gh").write_text(f"#!/bin/sh\n{command}\n", encoding="utf-8")
+        (tmp_path / "gh").chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert push_algo.has_open_pr("epic-3/essai") is expected
+
+
 def test_failed_push_keeps_the_commit(evaluated):
     git("remote", "set-url", "origin", "absent")
     with pytest.raises(SystemExit, match="push failed"):
@@ -166,7 +203,7 @@ def test_make_passes_the_message_untouched(tmp_path):
     fake = tmp_path / "uv"
     fake.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n', encoding="utf-8")
     fake.chmod(0o755)
-    message = 'gère l\'alinéa « 2 » ; "mots" `id`'
+    message = '-gère l\'alinéa « 2 » ; "mots" `id`'
     command = ["make", "-f", str(ROOT / "Makefile"), "push-algo", f"UV={fake}"]
     done = subprocess.run(
         [*command, "algo=regex_v1", f"m={message}"],
@@ -174,4 +211,4 @@ def test_make_passes_the_message_untouched(tmp_path):
         encoding="utf-8",
         check=True,
     )
-    assert done.stdout.splitlines()[-2:] == ["regex_v1", message]
+    assert done.stdout.splitlines()[-3:] == ["--", "regex_v1", message]
