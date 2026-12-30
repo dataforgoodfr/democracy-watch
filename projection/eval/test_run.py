@@ -108,28 +108,22 @@ def test_missing_corpus(built):
 def test_changed_algorithms(tmp_path):
     available = ["identity", "regex_v0", "engine"]
     # Modification ou ajout d'un algorithme (avec son import dans __init__.py)
-    assert (
-        run.changed_algorithms(
-            [
-                "projection/algorithms/engine/reading.py",
-                "projection/algorithms/engine/test_engine.py",
-                "projection/algorithms/__init__.py",
-            ],
-            available,
-            algorithms_dir=tmp_path,
-        )
-        == ["engine"]
-    )
+    assert run.changed_algorithms(
+        [
+            "projection/algorithms/engine/reading.py",
+            "projection/algorithms/engine/test_engine.py",
+            "projection/algorithms/__init__.py",
+        ],
+        available,
+        algorithms_dir=tmp_path,
+    ) == ["engine"]
     # Changement seul de PRODUCTION dans __init__.py
-    assert (
-        run.changed_algorithms(
-            ["projection/algorithms/__init__.py"],
-            available,
-            production="regex_v0",
-            algorithms_dir=tmp_path,
-        )
-        == ["regex_v0"]
-    )
+    assert run.changed_algorithms(
+        ["projection/algorithms/__init__.py"],
+        available,
+        production="regex_v0",
+        algorithms_dir=tmp_path,
+    ) == ["regex_v0"]
     # Suppression d'un dossier d'algorithme : plus sur disque ni dans available
     assert (
         run.changed_algorithms(
@@ -143,19 +137,16 @@ def test_changed_algorithms(tmp_path):
     unregistered = tmp_path / "forgotten"
     unregistered.mkdir()
     (unregistered / "__init__.py").write_text("# oublié\n", encoding="utf-8")
-    assert (
-        run.changed_algorithms(
-            ["projection/algorithms/forgotten/__init__.py"],
-            available,
-            algorithms_dir=tmp_path,
-        )
-        == ["forgotten"]
-    )
+    assert run.changed_algorithms(
+        ["projection/algorithms/forgotten/__init__.py"],
+        available,
+        algorithms_dir=tmp_path,
+    ) == ["forgotten"]
     # Code partagé : relance tout
     for shared in [
         "projection/algorithms/base.py",
         "projection/eval/metrics/words.py",
-        "projection/engine/grammaires/commun.lark",
+        "projection/datasources/tricoteuses.py",
         "scripts/eval_corpus.py",
         ".github/workflows/eval.yml",
     ]:

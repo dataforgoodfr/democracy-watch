@@ -74,7 +74,7 @@ def changed_algorithms(
         elif len(path.parts) >= 4 and path.parts[1] == "algorithms":
             touched.append(path.parts[2])
         else:
-            # Code partagé : base.py, eval/, engine/, datasources/…
+            # Code partagé : base.py, eval/, datasources/…
             return list(available)
     if touched:
         present = {
