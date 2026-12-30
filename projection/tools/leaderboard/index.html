@@ -7,7 +7,7 @@
 <!-- Lit les scores publiés par la CI (.github/workflows/eval.yml) à chaque ouverture : rien à construire. -->
 <style>
 /* Couleurs de la charte : frontend/app/assets/css/design.css */
-:root{color-scheme:light;--bg:#f6f6f6;--card:#fff;--title:#17322e;--ink:#3a3a3a;--mut:#666;--rule:#ddd;--brand:#f5fac4;--main:#1f6f66;--fill:#2e9f92;--up:#18753c;--upbg:#b8fec9;--down:#ce0500;--downbg:#ffe9e9;--focus:#0a76f6}
+:root{color-scheme:light;--bg:#f6f6f6;--card:#fff;--title:#17322e;--ink:#3a3a3a;--mut:#666;--rule:#ddd;--brand:#f5fac4;--main:#1f6f66;--up:#18753c;--upbg:#b8fec9;--down:#ce0500;--downbg:#ffe9e9;--focus:#0a76f6}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Archivo,arial,sans-serif}
@@ -15,7 +15,7 @@ header{background:var(--brand);color:var(--title)}
 header div{max-width:1000px;margin:auto;padding:24px 16px 20px}header p{margin:0}
 .brand{font-size:20px;font-weight:800;font-style:italic;letter-spacing:-.02em;margin:0 0 16px}
 main{max-width:1000px;margin:auto;padding:8px 16px 64px}
-h1,h2,.name,.big{color:var(--title)}
+h1,h2,.name{color:var(--title)}
 h1{font-size:34px;line-height:1.1;margin:0 0 8px;text-wrap:balance}
 h2{font-size:23px;line-height:1.2;margin:0 0 4px}
 p{margin:0 0 14px;max-width:68ch}.mut{color:var(--mut);font-size:15px}
@@ -28,9 +28,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{text-align:left;padding:12px 16px 12px 0;border-bottom:1px solid var(--rule);white-space:nowrap}
 tbody tr:last-child td{border-bottom:0}
 th{color:var(--title);font-size:15px;font-weight:600;line-height:1.3;vertical-align:bottom;white-space:normal}th small{display:block;color:var(--mut);font-weight:400;font-size:14px}
-.name{font-weight:650}.big{font-size:20px;font-weight:700}
-.track{display:block;height:10px;width:100%;min-width:120px;background:var(--rule);border-radius:5px;overflow:hidden;margin-top:4px}
-.track i{display:block;height:100%;background:var(--fill)}
+.name{font-weight:650}
 .gap{display:inline-block;padding:2px 10px;border-radius:20px;font-size:15px;font-weight:600;background:var(--rule);color:var(--ink)}
 .gap.up{background:var(--upbg);color:var(--up)}.gap.down{background:var(--downbg);color:var(--down)}
 button.link{font:inherit;color:var(--main);background:none;border:0;padding:0;min-height:32px;cursor:pointer;text-decoration:underline;text-align:left}
@@ -111,7 +109,7 @@ function fill(table, heads, rows) {
     el("tbody", {}, ...rows.map(cells => el("tr", {}, ...cells))));
 }
 const empty = (table, text) => table.replaceChildren(el("tbody", {}, el("tr", {}, el("td", {className: "mut"}, text))));
-const scoreCells = row => SCORES.map(([key], i) => el("td", {className: i ? "" : "big"}, percent(row[key])));
+const scoreCells = row => SCORES.map(([key]) => el("td", {}, percent(row[key])));
 // Écart de « mots justes », en points de pourcentage
 function gapCell(row, reference) {
   if (!reference) return el("td", {}, "–");
@@ -172,13 +170,8 @@ async function showSplit() {
 
   $("reference").textContent = reference.length
     ? `${reference[0].articles} articles, évalués le ${day(reference[0].date)}.` : "Pas encore de score de main pour ce corpus.";
-  fill($("ranking"), [["Algo"], ...scoreHeads], reference.map(r => {
-    const [first, ...others] = scoreCells(r);
-    const track = el("span", {className: "track"}, el("i"));
-    track.firstChild.style.width = `${r.words_f1 * 100}%`;
-    first.append(track);
-    return [el("td", {className: "name"}, r.algorithm), first, ...others];
-  }));
+  fill($("ranking"), [["Algo"], ...scoreHeads],
+    reference.map(r => [el("td", {className: "name"}, r.algorithm), ...scoreCells(r)]));
 
   const heads = [["Algo"], ["Branche"], ["Mots justes", "words f1"], ["Par rapport à main"], ["Évalué le"]];
   const line = r => [
