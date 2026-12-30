@@ -1,5 +1,6 @@
 """push_algo dans un vrai repo git jetable, avec un distant local ; ni évaluation, ni GitHub."""
 
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -47,11 +48,26 @@ def evaluated(tmp_path, monkeypatch):
         path.write_text("x = 1\n", encoding="utf-8")
     git("add", ".")
     git("commit", "-m", "base")
+    git("push", "origin", "main")
     git("switch", "-c", "epic-3/essai")
     ALGO.write_text("x = 2\n", encoding="utf-8")
 
     calls = []
-    monkeypatch.setattr(push_algo.evaluation, "main", calls.append)
+
+    def evaluate(argv):
+        """Écrit les scores comme le fait run.py ; le premier essai vaut 0.1, puis 0.2…"""
+        algorithm, option, path = argv
+        calls.append(algorithm)
+        assert option == "--jsonl"
+        value = len(calls) / 10
+        scores = {"identical": value, "presence": 0.9, "words_f1": 0.8}
+        rows = [
+            {"subset": "all", "version": "2aea42ae", **dict.fromkeys(scores, 0.0)},
+            {"subset": "changed", "version": "2aea42ae", **scores},
+        ]
+        Path(path).write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+
+    monkeypatch.setattr(push_algo.evaluation, "main", evaluate)
     monkeypatch.setattr(push_algo, "has_open_pr", lambda branch: False)
     return calls
 
@@ -65,14 +81,45 @@ def test_commits_and_pushes_the_folder(evaluated, capsys):
 
     push_algo.main(["regex_v1", "gère l'alinéa"])
 
-    assert evaluated == [["regex_v1"]]
+    assert evaluated == ["regex_v1"]
     assert git("log", "-1", "--format=%s", "origin/epic-3/essai") == "regex_v1 : gère l'alinéa"
+    score = "corpus=2aea42ae identical=0.1000 presence=0.9000 words_f1=0.8000"
+    assert git("log", "-1", "--format=%b") == f"Score-dev: {score}"
     committed = git("show", "--name-only", "--format=", "-z", "HEAD").split("\0")
     assert set(committed) - {""} == {str(ALGO), str(ALGO.with_name("données.json"))}
     assert git("diff", "--cached", "--name-only") == "notes.txt"  # resté tel quel
     out = capsys.readouterr().out
     assert "brouillon.md" in out
     assert "gh pr create --draft" in out
+
+
+def test_shows_every_version_of_the_branch(evaluated, capsys):
+    push_algo.main(["regex_v1", "premier"])
+    assert "vs previous" not in capsys.readouterr().out
+
+    ALGO.write_text("x = 3\n", encoding="utf-8")
+    git("commit", "-am", "commit à la main")
+    SHARED.write_text("x = 3\n", encoding="utf-8")
+    git("commit", "-am", "autre fichier")
+    ALGO.write_text("x = 4\n", encoding="utf-8")
+    push_algo.main(["regex_v1", "second"])
+
+    table = capsys.readouterr().out.split("Versions of regex_v1")[1].splitlines()
+    rows = [line.split() for line in table[2:6]]
+    assert rows[0][1:] == ["0.1000", "0.9000", "0.8000", "premier"]
+    assert rows[1][1:] == ["-", "-", "-", "commit", "à", "la", "main"]
+    assert rows[2][1:] == ["0.2000", "0.9000", "0.8000", "second"]
+    assert rows[3] == ["vs", "previous", "+0.1000", "+0.0000", "+0.0000"]
+
+
+def test_no_gap_between_two_corpora(evaluated, capsys):
+    old = "Score-dev: corpus=ancien identical=0.5 presence=0.5 words_f1=0.5"
+    git("commit", "-am", "regex_v1 : avant", "-m", old)
+    ALGO.write_text("x = 3\n", encoding="utf-8")
+    push_algo.main(["regex_v1", "après"])
+    out = capsys.readouterr().out
+    assert "avant" in out
+    assert "vs previous" not in out
 
 
 @pytest.mark.parametrize(

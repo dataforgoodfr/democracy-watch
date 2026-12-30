@@ -85,6 +85,8 @@ make push-algo algo=mon_algo m="gère les renvois au même alinéa"
 
 - La commande évalue l'algorithme sur `dev`, puis committe et pousse son dossier. Si l'évaluation
   plante, rien n'est committé.
+- Elle affiche ensuite toutes les versions de l'algorithme sur la branche, et l'écart avec la
+  précédente. Les scores sont lus dans les messages de commit : un commit fait à la main n'en a pas.
 - Les nouveaux fichiers ne sont pris qu'après un `git add`. Les autres fichiers modifiés de
   `projection/` (code partagé, import dans `__init__.py`) sont à committer soi-même avant.
 - La PR s'ouvre une fois, à la main : `gh pr create --draft --fill`.
