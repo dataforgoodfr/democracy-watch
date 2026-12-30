@@ -38,7 +38,7 @@ from projection.eval.metrics.text import number_key
 
 # Espaces insécables et fines ramenées à l'espace, apostrophes typographiques à « ' ».
 LIGHT = str.maketrans({" ": " ", " ": " ", " ": " ", "‘": "'", "’": "'"})
-VERB = r"(?:à|au|aux|après|avant|supprimer|substituer|compléter|rédiger|rétablir|insérer)"
+VERB = r"(?:à|au|aux|après|avant|supprimer|compléter|rédiger|rétablir|insérer)"
 # Le début d'une partie « II. – En conséquence, … », hors des citations (qui commencent par « ).
 NUMBER = r"[IVX]+\. ?[–-] ?(?:En conséquence, ?)?"
 PART = re.compile(rf"(?:^|\n|(?<=[.»;]) )(?={NUMBER}{VERB}\b)", re.IGNORECASE)
