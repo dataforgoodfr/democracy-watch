@@ -39,7 +39,7 @@ democracy-watch/
 │   ├── package.json
 │   └── Dockerfile               # image frontend
 └── .github/workflows/
-    ├── ci-backend.yml           # ruff, ty, pytest (sur les PR touchant backend/ ou pipeline/)
+    ├── ci-backend.yml           # ruff, ty, pytest (sur les PR touchant du Python ou du SQL)
     ├── ci-frontend.yml          # vue-tsc, oxlint, vitest (sur les PR touchant frontend/)
     ├── images.yml               # sur main : build + push des 2 images
     └── pipeline.yml             # cron : exécute pipeline/run.sh

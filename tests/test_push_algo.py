@@ -1,5 +1,6 @@
 """push_algo dans un vrai repo git jetable, avec un distant local ; ni évaluation, ni GitHub."""
 
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -47,11 +48,26 @@ def evaluated(tmp_path, monkeypatch):
         path.write_text("x = 1\n", encoding="utf-8")
     git("add", ".")
     git("commit", "-m", "base")
+    git("push", "origin", "main")
     git("switch", "-c", "epic-3/essai")
     ALGO.write_text("x = 2\n", encoding="utf-8")
 
     calls = []
-    monkeypatch.setattr(push_algo.evaluation, "main", calls.append)
+
+    def evaluate(argv):
+        """Écrit les scores comme le fait run.py ; le premier essai vaut 0.1, puis 0.2…"""
+        algorithm, option, path = argv
+        calls.append(algorithm)
+        assert option == "--jsonl"
+        value = len(calls) / 10
+        scores = {"identical": value, "presence": 0.9, "words_f1": 0.8}
+        rows = [
+            {"subset": "all", "version": "2aea42ae", **dict.fromkeys(scores, 0.0)},
+            {"subset": "changed", "version": "2aea42ae", **scores},
+        ]
+        Path(path).write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+
+    monkeypatch.setattr(push_algo.evaluation, "main", evaluate)
     monkeypatch.setattr(push_algo, "has_open_pr", lambda branch: False)
     return calls
 
@@ -65,14 +81,45 @@ def test_commits_and_pushes_the_folder(evaluated, capsys):
 
     push_algo.main(["regex_v1", "gère l'alinéa"])
 
-    assert evaluated == [["regex_v1"]]
+    assert evaluated == ["regex_v1"]
     assert git("log", "-1", "--format=%s", "origin/epic-3/essai") == "regex_v1 : gère l'alinéa"
+    score = "corpus=2aea42ae identical=0.1000 presence=0.9000 words_f1=0.8000"
+    assert git("log", "-1", "--format=%b") == f"Score-dev: {score}"
     committed = git("show", "--name-only", "--format=", "-z", "HEAD").split("\0")
     assert set(committed) - {""} == {str(ALGO), str(ALGO.with_name("données.json"))}
     assert git("diff", "--cached", "--name-only") == "notes.txt"  # resté tel quel
     out = capsys.readouterr().out
     assert "brouillon.md" in out
     assert "gh pr create --draft" in out
+
+
+def test_shows_every_version_of_the_branch(evaluated, capsys):
+    push_algo.main(["regex_v1", "premier"])
+    assert "vs previous" not in capsys.readouterr().out
+
+    ALGO.write_text("x = 3\n", encoding="utf-8")
+    git("commit", "-am", "commit à la main")
+    SHARED.write_text("x = 3\n", encoding="utf-8")
+    git("commit", "-am", "autre fichier")
+    ALGO.write_text("x = 4\n", encoding="utf-8")
+    push_algo.main(["regex_v1", "second"])
+
+    table = capsys.readouterr().out.split("Versions of regex_v1")[1].splitlines()
+    rows = [line.split() for line in table[2:6]]
+    assert rows[0][1:] == ["0.1000", "0.9000", "0.8000", "premier"]
+    assert rows[1][1:] == ["-", "-", "-", "commit", "à", "la", "main"]
+    assert rows[2][1:] == ["0.2000", "0.9000", "0.8000", "second"]
+    assert rows[3] == ["vs", "previous", "+0.1000", "+0.0000", "+0.0000"]
+
+
+def test_no_gap_between_two_corpora(evaluated, capsys):
+    old = "Score-dev: corpus=ancien identical=0.5 presence=0.5 words_f1=0.5"
+    git("commit", "-am", "regex_v1 : avant", "-m", old)
+    ALGO.write_text("x = 3\n", encoding="utf-8")
+    push_algo.main(["regex_v1", "après"])
+    out = capsys.readouterr().out
+    assert "avant" in out
+    assert "vs previous" not in out
 
 
 @pytest.mark.parametrize(
@@ -84,6 +131,12 @@ def test_commits_and_pushes_the_folder(evaluated, capsys):
         (lambda: git("switch", "--detach"), ["regex_v1", "essai"], "Switch to a branch"),
         (lambda: SHARED.write_text("x = 3\n"), ["regex_v1", "essai"], "base.py"),
         (lambda: git("restore", "."), ["regex_v1", "essai"], "Nothing to commit"),
+        (lambda: ALGO.with_name("aide.py").touch(), ["regex_v1", "essai"], "aide.py"),
+        (
+            lambda: git("update-ref", "-d", "refs/remotes/origin/main"),
+            ["regex_v1", "essai"],
+            "git fetch",
+        ),
     ],
 )
 def test_refuses_before_evaluating(evaluated, prepare, arguments, error):
@@ -106,6 +159,37 @@ def test_failed_evaluation_commits_nothing(evaluated, monkeypatch):
     assert git("rev-parse", "HEAD") == before
 
 
+def test_failed_commit_pushes_nothing(evaluated, monkeypatch, tmp_path):
+    hook = tmp_path / "hooks" / "pre-commit"
+    hook.parent.mkdir()
+    hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    hook.chmod(0o755)
+    monkeypatch.setenv("GIT_CONFIG_VALUE_3", str(hook.parent))  # core.hooksPath
+    with pytest.raises(SystemExit, match="Commit failed"):
+        push_algo.main(["regex_v1", "essai"])
+    assert git("ls-remote", "origin", "epic-3/essai") == ""
+
+
+@pytest.mark.parametrize(
+    "trailer", ["", "corpus=x", "identical=1", "corpus=x identical=? presence=1 words_f1=1"]
+)
+def test_unreadable_score(trailer):
+    assert push_algo.read_score(trailer) is None
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [("echo '[{}]'", True), ("echo '[]'", False), ("exit 1", False), (None, False)],
+)
+def test_has_open_pr(monkeypatch, tmp_path, command, expected):
+    """Un faux gh, ou aucun."""
+    if command:
+        (tmp_path / "gh").write_text(f"#!/bin/sh\n{command}\n", encoding="utf-8")
+        (tmp_path / "gh").chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert push_algo.has_open_pr("epic-3/essai") is expected
+
+
 def test_failed_push_keeps_the_commit(evaluated):
     git("remote", "set-url", "origin", "absent")
     with pytest.raises(SystemExit, match="push failed"):
@@ -119,7 +203,7 @@ def test_make_passes_the_message_untouched(tmp_path):
     fake = tmp_path / "uv"
     fake.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n', encoding="utf-8")
     fake.chmod(0o755)
-    message = 'gère l\'alinéa « 2 » ; "mots" `id`'
+    message = '-gère l\'alinéa « 2 » ; "mots" `id`'
     command = ["make", "-f", str(ROOT / "Makefile"), "push-algo", f"UV={fake}"]
     done = subprocess.run(
         [*command, "algo=regex_v1", f"m={message}"],
@@ -127,4 +211,4 @@ def test_make_passes_the_message_untouched(tmp_path):
         encoding="utf-8",
         check=True,
     )
-    assert done.stdout.splitlines()[-2:] == ["regex_v1", message]
+    assert done.stdout.splitlines()[-3:] == ["--", "regex_v1", message]

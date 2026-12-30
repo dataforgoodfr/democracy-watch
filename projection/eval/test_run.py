@@ -1,6 +1,7 @@
 """Lancement de l'évaluation, sur un petit corpus écrit dans tmp_path (sans réseau)."""
 
 import json
+import subprocess
 
 import pytest
 
@@ -103,3 +104,130 @@ def test_missing_corpus(built):
     (built / "test.jsonl").unlink()
     with pytest.raises(SystemExit, match="download --split test"):
         run.load_steps("test")
+
+
+def test_changed_algorithms(tmp_path):
+    available = ["identity", "regex_v0", "engine"]
+    # Modification ou ajout d'un algorithme (avec son import dans __init__.py)
+    assert run.changed_algorithms(
+        [
+            "projection/algorithms/engine/reading.py",
+            "projection/algorithms/engine/test_engine.py",
+            "projection/algorithms/__init__.py",
+        ],
+        available,
+        algorithms_dir=tmp_path,
+    ) == ["engine"]
+    # Changement seul de PRODUCTION dans __init__.py
+    assert run.changed_algorithms(
+        ["projection/algorithms/__init__.py"],
+        available,
+        production="regex_v0",
+        algorithms_dir=tmp_path,
+    ) == ["regex_v0"]
+    # Suppression d'un algorithme : __init__.py change aussi, la prod est relancée
+    assert run.changed_algorithms(
+        ["projection/algorithms/old_algo/__init__.py", "projection/algorithms/__init__.py"],
+        available,
+        algorithms_dir=tmp_path,
+    ) == ["identity"]
+    # Nouvel algorithme sur disque mais oublié dans __init__.py : renvoyé pour que select échoue
+    unregistered = tmp_path / "forgotten"
+    unregistered.mkdir()
+    (unregistered / "__init__.py").write_text("# oublié\n", encoding="utf-8")
+    assert run.changed_algorithms(
+        ["projection/algorithms/forgotten/__init__.py"],
+        available,
+        algorithms_dir=tmp_path,
+    ) == ["forgotten"]
+    # Code partagé : relance tout
+    for shared in [
+        "projection/algorithms/base.py",
+        "projection/eval/metrics/words.py",
+        "projection/datasources/tricoteuses.py",
+        "scripts/eval_corpus.py",
+        ".github/workflows/eval.yml",
+    ]:
+        assert run.changed_algorithms([shared], available, algorithms_dir=tmp_path) == available
+    # Docs, tests et visionneuse : rien à relancer
+    assert (
+        run.changed_algorithms(
+            [
+                "docs/systeme-eval.md",
+                "projection/eval/test_run.py",
+                "projection/tools/viewer/app.py",
+                "backend/api/app/api.py",
+            ],
+            available,
+            algorithms_dir=tmp_path,
+        )
+        == []
+    )
+
+
+def test_main_changed(built, monkeypatch, capsys):
+    monkeypatch.setattr(
+        run, "git_changed_files", lambda ref: ["projection/algorithms/identity/__init__.py"]
+    )
+    run.main(["--changed", "origin/main", "--jsonl", str(built / "scores.jsonl")])
+    rows = [json.loads(line) for line in (built / "scores.jsonl").read_text().splitlines()]
+    assert {row["algorithm"] for row in rows} == {"identity"}
+
+    # Aucun algorithme touché : fichiers vides, pas d'erreur
+    monkeypatch.setattr(run, "git_changed_files", lambda ref: ["docs/systeme-eval.md"])
+    run.main(
+        [
+            "--changed",
+            "origin/main",
+            "--json",
+            str(built / "empty.json"),
+            "--jsonl",
+            str(built / "empty.jsonl"),
+        ]
+    )
+    assert "No algorithm affected" in capsys.readouterr().out
+    assert (built / "empty.json").read_text() == "{}\n"
+    assert (built / "empty.jsonl").read_text() == ""
+
+    with pytest.raises(SystemExit, match="not both"):
+        run.main(["identity", "--changed", "origin/main"])
+
+
+def test_changed_algorithms_importers(tmp_path):
+    sources = {
+        "v0": "",
+        "v1": "from projection.algorithms.v0 import clean",
+        "v2": "from projection.algorithms.v1 import parts",
+        "v01": "",
+    }
+    for name, source in sources.items():
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "__init__.py").write_text(source, encoding="utf-8")
+    # Un import dans un test ne change pas les scores
+    (tmp_path / "v01" / "test_v01.py").write_text(sources["v1"], encoding="utf-8")
+
+    def changed(name):
+        path = f"projection/algorithms/{name}/__init__.py"
+        return run.changed_algorithms([path], list(sources), algorithms_dir=tmp_path)
+
+    assert changed("v0") == ["v0", "v1", "v2"]
+    assert changed("v1") == ["v1", "v2"]
+    assert changed("v01") == ["v01"]
+
+
+def test_git_changed_files(tmp_path, monkeypatch):
+    def git(*args):
+        identity = ["-c", "user.name=test", "-c", "user.email=test@example.org"]
+        hooks = ["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"]
+        subprocess.run(["git", *identity, *hooks, *args], check=True, capture_output=True)
+
+    monkeypatch.chdir(tmp_path)
+    git("init")
+    (tmp_path / "avant.py").write_text("x = 1\n" * 20, encoding="utf-8")
+    git("add", ".")
+    git("commit", "-m", "base")
+    git("tag", "base")
+    git("mv", "avant.py", "après.py")
+    git("commit", "-m", "déplace")
+
+    assert set(run.git_changed_files("base")) == {"avant.py", "après.py"}

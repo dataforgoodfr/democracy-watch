@@ -1,5 +1,6 @@
 # CI backend & pipeline : lint (ruff, sqruff puis sqlfluff), types (ty), tests (pytest) et dry-run SQL DuckDB.
-# Se déclenche uniquement sur les PR touchant backend/, pipeline/, projection/ ou les dépendances.
+# Se déclenche uniquement sur les PR touchant backend/, pipeline/, projection/, scripts/, tests/, le
+# Makefile ou les dépendances.
 name: "CI : backend"
 
 on:
@@ -8,6 +9,9 @@ on:
       - "backend/**"
       - "pipeline/**"
       - "projection/**"
+      - "scripts/**"
+      - "tests/**"
+      - "Makefile"
       - ".sqruff"
       - "pyproject.toml"
       - "uv.lock"
@@ -19,6 +23,9 @@ on:
       - "backend/**"
       - "pipeline/**"
       - "projection/**"
+      - "scripts/**"
+      - "tests/**"
+      - "Makefile"
       - ".sqruff"
       - "pyproject.toml"
       - "uv.lock"

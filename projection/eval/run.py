@@ -5,6 +5,7 @@ Usage, depuis la racine du repo, une fois le corpus téléchargé (scripts/eval_
     uv run python -m projection.eval.run identity         # ceux nommés
     uv run python -m projection.eval.run --split test --json results.json
     uv run python -m projection.eval.run --jsonl scores.jsonl   # une ligne plate par résultat
+    uv run python -m projection.eval.run --changed origin/main  # ceux modifiés depuis (commits)
 
 Seuls les algorithmes nommés tournent. Pour se comparer à la prod (PRODUCTION, dans
 projection/algorithms/__init__.py), la nommer aussi : `run mon_algo identity`.
@@ -15,12 +16,17 @@ import argparse
 import dataclasses
 import inspect
 import json
+import re
+import subprocess
 from pathlib import Path
 
 from projection.algorithms import PRODUCTION, Algorithm, all_algorithms
 from projection.eval import corpus
 from projection.eval.formats import Step, SubsetSummary
 from projection.eval.metrics import score_step, summarize
+
+ALGORITHMS_DIR = Path(__file__).resolve().parent.parent / "algorithms"
+SHARED_FILES = {"scripts/eval_corpus.py", ".github/workflows/eval.yml"}
 
 # Colonnes du tableau : titre → (métrique, score). Le JSON contient tous les scores.
 SHOWN = {
@@ -39,6 +45,89 @@ def misplaced(algorithm: Algorithm) -> bool:
     """Vrai si l'algorithme n'est pas défini dans son propre dossier, à son nom
     (projection/algorithms/<name>/) : un algorithme dans un fichier seul est refusé."""
     return Path(inspect.getfile(type(algorithm))).parent.name != algorithm.name
+
+
+def is_ignored(path: Path) -> bool:
+    """La doc, les tests et la visionneuse ne changent les scores d'aucun algorithme."""
+    if path.suffix == ".md" or path.name.startswith("test_") or path.name.endswith("_test.py"):
+        return True
+    return "tests" in path.parts or path.parts[:2] == ("projection", "tools")
+
+
+def with_importers(names: list[str], algorithms_dir: Path) -> set[str]:
+    """Les algorithmes nommés et ceux qui importent leur code, directement ou non."""
+    sources = {
+        folder.name: "\n".join(
+            path.read_text(encoding="utf-8")
+            for path in folder.rglob("*.py")
+            if not is_ignored(path.relative_to(algorithms_dir))
+        )
+        for folder in algorithms_dir.iterdir()
+        if folder.is_dir()
+    }
+    found = set(names)
+    todo = list(names)
+    while todo:
+        imported = re.compile(rf"\bprojection\.algorithms\.{re.escape(todo.pop())}\b")
+        importers = {name for name, source in sources.items() if imported.search(source)} - found
+        found |= importers
+        todo += importers
+    return found
+
+
+def changed_algorithms(
+    paths: list[str],
+    available: list[str],
+    production: str = PRODUCTION,
+    algorithms_dir: Path = ALGORITHMS_DIR,
+) -> list[str]:
+    """Algorithmes affectés par les fichiers modifiés (dans l'ordre de available)."""
+    touched: list[str] = []
+    init_changed = False
+    for raw in paths:
+        path = Path(raw)
+        if is_ignored(path):
+            continue
+        if raw in SHARED_FILES:
+            return list(available)
+        if not path.parts or path.parts[0] != "projection":
+            continue
+        if path.parts == ("projection", "algorithms", "__init__.py"):
+            init_changed = True
+        elif len(path.parts) >= 4 and path.parts[1] == "algorithms":
+            touched.append(path.parts[2])
+        else:
+            # Code partagé : base.py, eval/, datasources/…
+            return list(available)
+    present = {
+        name
+        for name in with_importers(touched, algorithms_dir)
+        if name in available
+        or ((algorithms_dir / name).is_dir() and any((algorithms_dir / name).rglob("*.py")))
+    }
+    if present:
+        known = [name for name in available if name in present]
+        unknown = sorted(present - set(available))
+        return known + unknown
+    if init_changed:
+        return [production]  # un nom inconnu fait échouer select
+    return []
+
+
+def git_changed_files(ref: str) -> list[str]:
+    """Fichiers modifiés entre ref et HEAD ; un fichier déplacé compte à ses deux emplacements."""
+    # quotePath=false : sinon git met entre guillemets les chemins accentués
+    command = ["git", "-c", "core.quotePath=false", "diff", "--name-only", "--no-renames"]
+    try:
+        out = subprocess.run(
+            [*command, f"{ref}...HEAD"],
+            check=True,
+            capture_output=True,
+            encoding="utf-8",
+        ).stdout
+    except subprocess.CalledProcessError as exc:
+        raise SystemExit(exc.stderr.strip() or f"git diff failed for {ref}") from None
+    return out.splitlines()
 
 
 def select(names: list[str]) -> list[Algorithm]:
@@ -118,11 +207,28 @@ def flat_rows(
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Evaluate algorithms on the corpus.")
     parser.add_argument("algorithms", nargs="*", help="algorithm names, all by default")
+    parser.add_argument(
+        "--changed", metavar="REF", help="only algorithms affected by git changes since REF"
+    )
     parser.add_argument("--split", choices=corpus.SPLITS, default="dev")
     parser.add_argument("--json", type=Path, help="also write every score to this file")
     parser.add_argument("--jsonl", type=Path, help="also write the mean scores as flat rows")
     args = parser.parse_args(argv)
-    algorithms = select(args.algorithms)
+    if args.algorithms and args.changed:
+        raise SystemExit("Pass either algorithm names or --changed, not both.")
+    if args.changed:
+        available = [algorithm.name for algorithm in all_algorithms()]
+        names = changed_algorithms(git_changed_files(args.changed), available)
+        if not names:
+            print("No algorithm affected by changes.")
+            if args.json:
+                args.json.write_text("{}\n", encoding="utf-8")
+            if args.jsonl:
+                args.jsonl.write_text("", encoding="utf-8")
+            return
+        algorithms = select(names)
+    else:
+        algorithms = select(args.algorithms)
     steps = load_steps(args.split)
     manifest = json.loads(Path(corpus.MANIFEST).read_text(encoding="utf-8"))
     version = manifest["version"]
