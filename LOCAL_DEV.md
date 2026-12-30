@@ -16,9 +16,14 @@ Guide pas à pas : faire tourner le projet, lancer les tests, puis modifier le c
 ### Installer
 
 ```bash
-make install            # uv sync : Python, .venv et dépendances
+make install            # uv sync (Python, .venv) puis install-front (npm ci, nuxt prepare)
 make setup              # prek et hooks git (voir « Hooks et formatage »)
 ```
+
+Le frontend demande Node 26+ (npm ; bun et pnpm ne sont pas pris en charge). Sans npm, l'étape
+est ignorée avec un message. `make install-front` la relance seule. Le téléchargement de chromium
+(tests e2e playwright) est demandé en fin d'installation, sans réponse il est ignoré ;
+`make install-front ARGS=--yes` (ou `DW_INSTALL_CHROMIUM=1`) l'accepte d'office.
 
 ### Configurer le `.env`
 

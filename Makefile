@@ -18,7 +18,7 @@ OFFER_STOP = "$(SCRIPTS)/offer_stop.sh"
 WITH_PG_TUNNEL = "$(SCRIPTS)/with_pg_tunnel.sh"
 
 .DEFAULT_GOAL := help
-.PHONY: help install setup check-connections lake-env dev health model-types test lint check \
+.PHONY: help install install-front setup check-connections lake-env dev health model-types test lint check \
 	docker-up docker-down docker-logs docker-check
 
 # Aide générée depuis les commentaires « ## » des cibles et les titres « ##@ ».
@@ -29,8 +29,12 @@ help: ## Afficher cette aide
 	@printf '\nDétails : LOCAL_DEV.md\n'
 
 ##@ Premiers pas
-install: ## Installer Python, le venv et les dépendances (uv sync)
+install: ## Installer Python (uv sync) puis le frontend (install-front)
 	$(UV) sync
+	$(MAKE) install-front
+
+install-front: ## Installer le frontend (npm ci, nuxt prepare, chromium en option : ARGS=--yes)
+	sh scripts/frontend_install.sh $(ARGS)
 
 setup: ## Installer prek et les hooks git
 	sh scripts/hooks/setup.sh
