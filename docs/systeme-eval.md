@@ -77,6 +77,18 @@ uv run python -m projection.eval.run mon_algo identity
 - `--json fichier` écrit tous les scores ; `--split test` n'est utile qu'en CI : `test` ne se
   télécharge pas en local.
 
+Garder chaque essai, même moins bon : un essai = un commit poussé. Sur sa branche :
+
+```bash
+make push-algo algo=mon_algo m="gère les renvois au même alinéa"
+```
+
+- La commande évalue l'algorithme sur `dev`, puis committe et pousse son dossier. Si l'évaluation
+  plante, rien n'est committé.
+- Les nouveaux fichiers ne sont pris qu'après un `git add`. Les autres fichiers modifiés de
+  `projection/` (code partagé, import dans `__init__.py`) sont à committer soi-même avant.
+- La PR s'ouvre une fois, à la main : `gh pr create --draft --fill`.
+
 ## En CI
 
 Les PR en brouillon ne sont pas évaluées. Une fois la PR prête pour relecture, chaque push qui

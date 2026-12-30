@@ -19,7 +19,7 @@ WITH_PG_TUNNEL = "$(SCRIPTS)/with_pg_tunnel.sh"
 
 .DEFAULT_GOAL := help
 .PHONY: help install setup check-connections lake-env dev health model-types test lint check \
-	docker-up docker-down docker-logs docker-check
+	push-algo docker-up docker-down docker-logs docker-check
 
 # Aide générée depuis les commentaires « ## » des cibles et les titres « ##@ ».
 help: ## Afficher cette aide
@@ -63,6 +63,10 @@ lint: ## Contrôles sur tout le dépôt (fichiers, secrets, ty, ruff, sqruff pui
 	  --hook-stage pre-push --all-files
 
 check: lint test ## Tout vérifier avant une PR : lint puis tests
+
+##@ Algorithmes de projection
+push-algo: ## Évaluer un algo sur dev, puis committer et pousser son dossier (algo=nom m="message")
+	@$(UV) run python -m scripts.push_algo "$$algo" "$$m"
 
 ##@ Docker
 docker-up: ## Construire et démarrer les conteneurs
