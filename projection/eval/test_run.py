@@ -1,6 +1,7 @@
 """Lancement de l'évaluation, sur un petit corpus écrit dans tmp_path (sans réseau)."""
 
 import json
+import subprocess
 
 import pytest
 
@@ -124,15 +125,12 @@ def test_changed_algorithms(tmp_path):
         production="regex_v0",
         algorithms_dir=tmp_path,
     ) == ["regex_v0"]
-    # Suppression d'un dossier d'algorithme : plus sur disque ni dans available
-    assert (
-        run.changed_algorithms(
-            ["projection/algorithms/old_algo/__init__.py", "projection/algorithms/__init__.py"],
-            available,
-            algorithms_dir=tmp_path,
-        )
-        == []
-    )
+    # Suppression d'un algorithme : __init__.py change aussi, la prod est relancée
+    assert run.changed_algorithms(
+        ["projection/algorithms/old_algo/__init__.py", "projection/algorithms/__init__.py"],
+        available,
+        algorithms_dir=tmp_path,
+    ) == ["identity"]
     # Nouvel algorithme sur disque mais oublié dans __init__.py : renvoyé pour que select échoue
     unregistered = tmp_path / "forgotten"
     unregistered.mkdir()
@@ -193,3 +191,43 @@ def test_main_changed(built, monkeypatch, capsys):
 
     with pytest.raises(SystemExit, match="not both"):
         run.main(["identity", "--changed", "origin/main"])
+
+
+def test_changed_algorithms_importers(tmp_path):
+    sources = {
+        "v0": "",
+        "v1": "from projection.algorithms.v0 import clean",
+        "v2": "from projection.algorithms.v1 import parts",
+        "v01": "",
+    }
+    for name, source in sources.items():
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "__init__.py").write_text(source, encoding="utf-8")
+    # Un import dans un test ne change pas les scores
+    (tmp_path / "v01" / "test_v01.py").write_text(sources["v1"], encoding="utf-8")
+
+    def changed(name):
+        path = f"projection/algorithms/{name}/__init__.py"
+        return run.changed_algorithms([path], list(sources), algorithms_dir=tmp_path)
+
+    assert changed("v0") == ["v0", "v1", "v2"]
+    assert changed("v1") == ["v1", "v2"]
+    assert changed("v01") == ["v01"]
+
+
+def test_git_changed_files(tmp_path, monkeypatch):
+    def git(*args):
+        identity = ["-c", "user.name=test", "-c", "user.email=test@example.org"]
+        hooks = ["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"]
+        subprocess.run(["git", *identity, *hooks, *args], check=True, capture_output=True)
+
+    monkeypatch.chdir(tmp_path)
+    git("init")
+    (tmp_path / "avant.py").write_text("x = 1\n" * 20, encoding="utf-8")
+    git("add", ".")
+    git("commit", "-m", "base")
+    git("tag", "base")
+    git("mv", "avant.py", "après.py")
+    git("commit", "-m", "déplace")
+
+    assert set(run.git_changed_files("base")) == {"avant.py", "après.py"}
