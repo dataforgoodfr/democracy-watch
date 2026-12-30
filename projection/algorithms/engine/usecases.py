@@ -3,8 +3,9 @@
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from operator import attrgetter
 
-from projection.algorithms.engine.actions import ReplaceLines, WordAction
+from projection.algorithms.engine.actions import DeleteArticle, RewriteArticle, WordAction
 from projection.algorithms.engine.attribution import Span, blame
 from projection.algorithms.engine.domain import (
     Action,
@@ -17,7 +18,7 @@ from projection.algorithms.engine.domain import (
     article_of,
     diff,
 )
-from projection.algorithms.engine.reading import INSTRUCTION, read, units
+from projection.algorithms.engine.reading import is_instruction, read_all
 
 
 @dataclass(frozen=True)
@@ -25,9 +26,9 @@ class Projection:
     """Le résultat des votes."""
 
     articles: dict[str, Article]
-    patches: tuple[Patch, ...]  # un par amendement adopté, dans l'ordre : l'historique
+    patches: tuple[Patch, ...]
     initial: dict[str, Article]
-    history: dict[str, list[tuple[str, Article]]]  # par article : (amendement, état obtenu)
+    history: dict[str, list[tuple[str, Article]]]
 
     def blame(self, number: str) -> tuple[tuple[Span, ...], ...]:
         """Qui a écrit et retiré chaque mot de l'article."""
@@ -53,21 +54,21 @@ def attempt(articles: Mapping[str, Article], amendment: Amendment) -> tuple[Patc
     lines = list(amendment.lines)
 
     if is_additional(amendment.label):
-        # Un dispositif rédigé comme une instruction n'est pas un article nouveau.
-        if not lines or re.match(INSTRUCTION, units(lines)[0][0]):
+        if not lines or is_instruction(lines):
             return replace(patch, reason=Reason.NOT_UNDERSTOOD), None
         return replace(patch, rows=tuple(Row(None, None, line) for line in lines)), None
 
-    if not (base := articles.get(number or "")):
+    # Un article supprimé reste connu, vide : il peut être rétabli.
+    if (base := articles.get(number or "")) is None:
         return replace(patch, reason=Reason.UNKNOWN_ARTICLE), None
 
     if not lines:
         return replace(patch, reason=Reason.NOT_UNDERSTOOD), None
 
     article = base
-    for unit in units(lines):
+    for unit, action in read_all(lines, number or ""):
         try:
-            if (action := read(unit, number or "")) is None:
+            if action is None:
                 raise Refusal(Reason.NOT_UNDERSTOOD)
             article = action.apply(article)
         except Refusal as refusal:
@@ -86,55 +87,86 @@ def preview(texts: Mapping[str, Sequence[str]], amendment: Amendment) -> Patch:
 
 
 def actions_of(amendment: Amendment, number: str) -> list[Action | None]:
-    return [read(unit, number) for unit in units(list(amendment.lines))]
+    return [action for _, action in read_all(amendment.lines, number)]
+
+
+def first_of_each_vote(amendments: Iterable[Amendment]) -> list[Amendment]:
+    """Le premier amendement de chaque vote, dans l'ordre du vote ; les autres sont écartés."""
+    firsts: dict[tuple, Amendment] = {}
+    for amendment in sorted(amendments, key=attrgetter("chronology")):
+        firsts.setdefault(amendment.vote, amendment)
+
+    return list(firsts.values())
+
+
+def fold(amendment: Amendment, children: Sequence[Amendment]) -> Amendment | None:
+    """L'amendement tel que ses sous-amendements l'ont modifié ; None si un seul résiste.
+
+    Un sous-amendement de mots se lit comme sur un article dont les alinéas seraient les lignes
+    du dispositif de son parent.
+    """
+    number = article_number(amendment.label) or ""
+    readings = [actions_of(child, number) for child in children]
+    if not all(readings) or not all(isinstance(a, WordAction) for r in readings for a in r):
+        return None
+
+    dispositif = article_of(amendment.lines)
+    try:
+        for action in (action for reading in readings for action in reading):
+            dispositif = action.apply(dispositif)
+    except Refusal:
+        return None
+
+    folded = replace(amendment, lines=tuple(line.text for line in dispositif if line.text))
+
+    return None if number and None in actions_of(folded, number) else folded
 
 
 def replay(texts: Mapping[str, Sequence[str]], amendments: Iterable[Amendment]) -> Projection:
-    """Applique les amendements adoptés dans l'ordre de leur vote."""
+    """Applique les amendements adoptés dans l'ordre du vote, chacun modifié d'abord par ses
+    sous-amendements."""
     initial = {number: article_of(lines) for number, lines in texts.items()}
     articles = dict(initial)
     history: dict[str, list[tuple[str, Article]]] = {}
 
-    passed = [a for a in amendments if a.adopted]
-    adopted = [a for a in passed if not a.parent_uid]
-    parents = {a.parent_uid for a in passed if a.parent_uid}
+    adopted = [a for a in amendments if a.adopted]
+    parents = {a.uid: a for a in adopted if not a.parent_uid}
+    subamendments: dict[tuple, list[Amendment]] = {}
+    for child in filter(attrgetter("parent_uid"), adopted):
+        if parent := parents.get(child.parent_uid or ""):
+            subamendments.setdefault(parent.vote, []).append(child)
 
-    # Deux amendements identiques partagent l'article visé et le dispositif.
-    subamended = {(a.label, a.lines) for a in adopted if a.uid in parents}
-
-    closed: set[str] = set()  # articles réécrits ou supprimés en entier
-    seen: set[tuple[str, tuple[str, ...]]] = set()
+    closed: set[str] = set()
     patches = []
 
-    for amendment in sorted(adopted, key=lambda a: a.decided_at or "~"):
-        key = amendment.label, amendment.lines
-        if key in seen:
-            continue
-        seen.add(key)
-
+    for amendment in first_of_each_vote(parents.values()):
+        children = first_of_each_vote(subamendments.get(amendment.vote, []))
+        folded = fold(amendment, children) if children else None
+        voted = folded or amendment
+        unresolved = bool(children) and folded is None
         number = article_number(amendment.label)
         article = None
 
         if number in closed:
             patch = Patch(amendment.uid, number, reason=Reason.TARGET_GONE)
-        # Sous-amendés, des mots ne sont plus ceux qui ont été votés.
+        # Sous-amendés sans qu'on sache comment, des mots ne sont plus ceux qui ont été votés.
         elif (
-            key in subamended
+            unresolved
             and number in articles
             and all(isinstance(a, WordAction) for a in actions_of(amendment, number))
         ):
             patch = Patch(amendment.uid, number, reason=Reason.SUBAMENDED)
         else:
-            patch, article = attempt(articles, amendment)
+            patch, article = attempt(articles, voted)
 
-        patches.append(replace(patch, subamended=key in subamended))
+        applied = tuple(child.uid for child in children) if folded else ()
+        patches.append(replace(patch, subamended=unresolved, subamendments=applied))
 
         if number and article is not None:
             articles[number] = article
             history.setdefault(number, []).append((amendment.uid, article))
-            # Un article réécrit ou supprimé en entier ne se modifie plus.
-            actions = actions_of(amendment, number)
-            if any(isinstance(a, ReplaceLines) and not a.alineas for a in actions):
+            actions = actions_of(voted, number)
+            if any(isinstance(a, (RewriteArticle, DeleteArticle)) for a in actions):
                 closed.add(number)
 
     return Projection(articles, tuple(patches), initial, history)

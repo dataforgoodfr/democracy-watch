@@ -133,3 +133,71 @@ def test_versions_regex_v1_first_then_production(monkeypatch):
 def test_versions_production_first_without_regex_v1(monkeypatch):
     monkeypatch.setattr(viewer, "algorithms", lambda: dict.fromkeys(["regex_v0", "identity"]))
     assert viewer.versions() == ["identity", "regex_v0"]
+
+
+def test_compare_lines_numbers_alineas_and_marks_changes():
+    entree, predit = viewer.compare_lines(
+        ["Fixe.", "Le chat dort."], ["Fixe.", "Le chien dort."]
+    )
+    assert entree[0] == {"numero": 1, "touche": False, "segments": [{"t": "=", "s": "Fixe."}]}
+    assert entree[1] == {
+        "numero": 2,
+        "touche": True,
+        "segments": [{"t": "=", "s": "Le "}, {"t": "-", "s": "chat "}, {"t": "=", "s": "dort."}],
+    }
+    assert predit[1]["segments"] == [
+        {"t": "=", "s": "Le "},
+        {"t": "+", "s": "chien "},
+        {"t": "=", "s": "dort."},
+    ]
+
+
+class SubAndNewFake(OnlyAdopted):
+    """Applique aussi un sous-amendement et la création d'un nouvel article."""
+
+    def predict(self, entree, amendements):
+        articles = super().predict(entree, amendements)
+        if any("petit" in a["dispositif"] for a in amendements):
+            articles = [
+                {**a, "lignes": [x.replace("chien", "petit chien") for x in a["lignes"]]}
+                for a in articles
+            ]
+        if any(a["article_vise"] == "APRÈS ART. PREMIER" for a in amendements):
+            articles = [*articles, {"numero": None, "lignes": ["Article créé."]}]
+        return articles
+
+
+def test_simple_endpoints_and_sub_amendement(monkeypatch):
+    c = client(monkeypatch)
+    sub = {
+        **STEP["amendements"][0],
+        "uid": "S1",
+        "numero": "CS1",
+        "sort": "Rejeté",
+        "parent_uid": "A1",
+        "dispositif": "<p>Ajouter &laquo; petit &raquo;</p>",
+    }
+    step = {**STEP, "amendements": [*STEP["amendements"], sub]}
+    monkeypatch.setattr(viewer, "steps", lambda: {step["id"]: step})
+    monkeypatch.setattr(viewer, "algorithms", lambda: {"fake": SubAndNewFake()})
+
+    assert c.get("/simple").status_code == 200
+    assert c.get("/api/simple/etapes").json()[0]["nb_sous_amendements"] == 1
+    assert len(c.get("/api/simple/etape", params={"step": step["id"]}).json()["amendements"]) == 3
+
+    params = {"version": "fake", "step": step["id"]}
+    with_sub = c.get("/api/simple/projection", params={**params, "uid": "S1"}).json()
+    assert with_sub["amendement"]["numero"] == "CL1"
+    assert with_sub["sous_amendement"]["numero"] == "CS1"
+    assert [s["numero"] for s in with_sub["sous_amendements"]] == ["CS1"]
+    assert not with_sub["inchange"] and with_sub["predit"][0]["segments"][1] == {
+        "t": "+",
+        "s": "petit chien ",
+    }
+
+    created = c.get("/api/simple/projection", params={**params, "uid": "A2"}).json()
+    assert created["cree"] and created["entree"] == []
+    assert created["predit"] == [
+        {"numero": 1, "touche": True, "segments": [{"t": "+", "s": "Article créé."}]}
+    ]
+    assert c.get("/api/simple/projection", params={**params, "uid": "x"}).status_code == 404

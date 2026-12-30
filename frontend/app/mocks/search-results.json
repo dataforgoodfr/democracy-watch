@@ -1,0 +1,174 @@
+{
+  "total": 128,
+  "counts": {
+    "law": 6,
+    "article": 34,
+    "amendment": 88
+  },
+  "scenarios": {
+    "emptyQuery": "sans-resultat",
+    "errorQuery": "erreur",
+    "errorMessage": "La recherche n'a pas pu aboutir."
+  },
+  "results": {
+    "law": [
+      {
+        "id": "pjl-transition-agricole",
+        "type": "law",
+        "kind": "Projet de loi",
+        "commission": "Affaires économiques",
+        "title": "Projet de loi d'orientation pour la transition agricole",
+        "excerpt": [
+          { "text": "L'utilisation des " },
+          { "text": "pesticides", "highlighted": true },
+          { "text": " est interdite à moins de vingt mètres des " },
+          { "text": "écoles", "highlighted": true },
+          { "text": "." }
+        ],
+        "metadata": "PJL n° 2436 - déposé le 3 sept. 2026 - 14 articles - 64 amendements"
+      },
+      {
+        "id": "proposition-zones-protegees",
+        "type": "law",
+        "kind": "Proposition de loi",
+        "commission": "Développement durable",
+        "title": "Proposition de loi sur la protection des zones sensibles",
+        "excerpt": [
+          {
+            "text": "Prévoit des mesures de protection près des lieux accueillant des "
+          },
+          { "text": "écoles", "highlighted": true },
+          { "text": "." }
+        ],
+        "metadata": "PPL n° 1982 - déposé le 12 juin 2026 - 8 articles - 21 amendements"
+      },
+      {
+        "id": "pjl-sante-environnementale",
+        "type": "law",
+        "kind": "Projet de loi",
+        "commission": "Affaires sociales",
+        "title": "Projet de loi relatif à la santé environnementale",
+        "excerpt": [
+          { "text": "Renforce l'information sur les " },
+          { "text": "pesticides", "highlighted": true },
+          { "text": " utilisés à proximité des établissements scolaires." }
+        ],
+        "metadata": "PJL n° 2051 - déposé le 4 mai 2026 - 11 articles - 37 amendements"
+      }
+    ],
+    "article": [
+      {
+        "id": "article-12-transition-agricole",
+        "type": "article",
+        "number": "Art. 12",
+        "title": "Usage des produits phytopharmaceutiques",
+        "lawTitle": "PJL transition agricole",
+        "excerpt": [
+          { "text": "Interdit les " },
+          { "text": "pesticides", "highlighted": true },
+          { "text": " à moins de 20 m des " },
+          { "text": "écoles", "highlighted": true },
+          { "text": " et crèches ; restriction près des habitations." }
+        ],
+        "status": "Texte adopté en commission - Article modifié",
+        "summary": "Résumé généré automatiquement",
+        "amendmentCount": 15,
+        "upcomingCount": 9
+      },
+      {
+        "id": "article-8-zones-protegees",
+        "type": "article",
+        "number": "Art. 8",
+        "title": "Protection des établissements scolaires",
+        "lawTitle": "PPL zones protégées",
+        "excerpt": [
+          { "text": "Définit les zones de protection autour des " },
+          { "text": "écoles", "highlighted": true },
+          { "text": " et des lieux accueillant des enfants." }
+        ],
+        "status": "Texte en discussion",
+        "summary": "Résumé généré automatiquement",
+        "amendmentCount": 8,
+        "upcomingCount": 2
+      },
+      {
+        "id": "article-4-sante-environnementale",
+        "type": "article",
+        "number": "Art. 4",
+        "title": "Surveillance des produits utilisés",
+        "lawTitle": "PJL santé environnementale",
+        "excerpt": [
+          { "text": "Organise le suivi des " },
+          { "text": "pesticides", "highlighted": true },
+          { "text": " aux abords des établissements scolaires." }
+        ],
+        "status": "Texte adopté en commission",
+        "summary": "Résumé généré automatiquement",
+        "amendmentCount": 6,
+        "upcomingCount": 1
+      }
+    ],
+    "amendment": [
+      {
+        "id": "amendement-ce31",
+        "type": "amendment",
+        "number": "CE31",
+        "group": "SOC - Laure Runel +12",
+        "authors": "Laure Runel et 12 cosignataires",
+        "parties": "(SOC, ÉCO, LFI)",
+        "lawTitle": "PJL transition agricole",
+        "articleReference": "Art. 12, al. 2",
+        "excerpt": [
+          { "text": "Remplace « peut » par « doit » : la restriction des " },
+          { "text": "pesticides", "highlighted": true },
+          { "text": " près des " },
+          { "text": "écoles", "highlighted": true },
+          { "text": " devient obligatoire." }
+        ],
+        "duplicateLabel": "Identique à 2 amendements (ÉCO, LFI)",
+        "commission": "Commission des affaires économiques",
+        "opinions": "Avis commission : favorable - Avis gouvernement : sagesse"
+      },
+      {
+        "id": "amendement-ce48",
+        "type": "amendment",
+        "number": "CE48",
+        "group": "ÉCO - Julien Dive +4",
+        "authors": "Julien Dive et 4 cosignataires",
+        "parties": "(ÉCO, DR)",
+        "lawTitle": "PJL transition agricole",
+        "articleReference": "Art. 12, al. 4",
+        "excerpt": [
+          { "text": "Étend la zone de protection autour des " },
+          { "text": "écoles", "highlighted": true },
+          { "text": " exposées aux " },
+          { "text": "pesticides", "highlighted": true },
+          { "text": "." }
+        ],
+        "duplicateLabel": "",
+        "commission": "Commission des affaires économiques",
+        "opinions": "Avis commission : défavorable - Avis gouvernement : défavorable"
+      },
+      {
+        "id": "amendement-dd17",
+        "type": "amendment",
+        "number": "DD17",
+        "group": "SOC - Marie Pochon +2",
+        "authors": "Marie Pochon et 2 cosignataires",
+        "parties": "(SOC, ÉCO)",
+        "lawTitle": "PPL zones protégées",
+        "articleReference": "Art. 8, al. 1",
+        "excerpt": [
+          { "text": "Ajoute une distance minimale entre les " },
+          { "text": "écoles", "highlighted": true },
+          { "text": " et les zones de traitement par " },
+          { "text": "pesticides", "highlighted": true },
+          { "text": "." }
+        ],
+        "duplicateLabel": "",
+        "commission": "Commission du développement durable",
+        "opinions": "Avis commission : favorable"
+      }
+    ]
+  }
+}

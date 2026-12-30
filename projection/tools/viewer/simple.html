@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visionneuse simple — projection d'amendement</title>
+<style>
+:root { color-scheme: light dark; --fond: #fff; --fond2: #f6f6f6; --trait: #ddd; --texte: #161616; --discret: #666; --action: #000091; --choisi: #e3e3fd; --plus: #b8f0c8; --moins: #fbc9c9; --sous: #b34000; }
+@media (prefers-color-scheme: dark) { :root { --fond: #1c1c1e; --fond2: #27272a; --trait: #3f3f46; --texte: #eee; --discret: #aaa; --action: #a9a9ff; --choisi: #33335e; --plus: #1d5a33; --moins: #6b2424; --sous: #ff9f68; } }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; background: var(--fond); color: var(--texte); font: 14px/1.5 system-ui, sans-serif; display: flex; flex-direction: column; }
+header, .barre { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--trait); }
+.barre { background: var(--fond2); }
+h1 { font-size: 15px; margin: 0; }
+a.lien { margin-left: auto; color: var(--action); text-decoration: none; font-size: 13px; }
+a.lien:hover { text-decoration: underline; }
+.note { color: var(--discret); font-size: 12px; }
+select, input, button { font: inherit; color: inherit; background: var(--fond); border: 1px solid var(--trait); border-radius: 4px; padding: 3px 6px; }
+button { cursor: pointer; } button:disabled { opacity: 0.4; cursor: default; }
+#etape { max-width: 340px; } #amendement { max-width: 280px; }
+main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(270px, 0.85fr) minmax(0, 1fr); gap: 12px; padding: 12px 16px; min-height: 0; }
+.panneau { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--trait); border-radius: 6px; overflow: hidden; }
+.entete { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; background: var(--fond2); border-bottom: 1px solid var(--trait); font-size: 13px; }
+.corps { flex: 1; overflow: auto; padding: 10px 12px; min-height: 0; }
+.badge { display: inline-block; border-radius: 4px; padding: 1px 6px; font-size: 11px; background: var(--fond); border: 1px solid var(--trait); white-space: nowrap; }
+.badge.ok { background: var(--plus); border-color: transparent; }
+.badge.ko { background: var(--moins); border-color: transparent; }
+.alinea { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 8px; padding: 3px 4px; }
+.num { color: var(--discret); font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; padding-top: 3px; user-select: none; }
+.texte { white-space: pre-wrap; overflow-wrap: anywhere; font-family: Georgia, serif; line-height: 1.6; }
+ins { background: var(--plus); text-decoration: none; border-radius: 2px; padding: 0 1px; } del { background: var(--moins); border-radius: 2px; padding: 0 1px; }
+.replie { display: block; width: 100%; text-align: left; margin: 4px 0; padding: 4px 8px; background: var(--fond2); color: var(--action); border: 1px dashed var(--trait); font-size: 12px; }
+.carte { border: 1px solid var(--trait); border-left: 4px solid var(--action); border-radius: 4px; padding: 10px 12px; background: var(--fond2); margin-bottom: 10px; }
+.carte.sous { border-left-color: var(--sous); margin-left: 12px; }
+.carte-titre { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; font-weight: 600; font-size: 13px; }
+.pilules { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.pilules button[aria-current=true] { background: var(--choisi); border-color: var(--action); font-weight: 600; }
+.erreur { color: #c9191e; }
+@media (max-width: 960px) { main { display: flex; flex-direction: column; overflow: auto; } .panneau { min-height: 260px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Projection d'un amendement</h1>
+  <label>Algorithme <select id="version"></select></label>
+  <label class="note"><input id="replier" type="checkbox" checked> Replier les alinéas inchangés</label>
+  <a class="lien" href="/">Vue d'évaluation →</a>
+</header>
+<nav class="barre" aria-label="Sélection de l'amendement">
+  <input id="recherche" type="search" placeholder="Filtrer les textes…" aria-label="Filtrer les textes">
+  <select id="filtre-etape" aria-label="Étape"><option value="">Commission & séance</option><option value="commission">Commission</option><option value="seance">Séance</option></select>
+  <select id="etape" aria-label="Texte"></select>
+  <select id="article" aria-label="Article"></select>
+  <select id="filtre-am" aria-label="Filtrer les amendements">
+    <option value="">Tous les amendements</option><option value="Adopté">Adoptés</option><option value="sous">Sous-amendements</option>
+    <option value="avec-sous">Avec sous-amendement</option><option value="Rejeté">Rejetés</option><option value="Tombé">Tombés</option>
+  </select>
+  <button id="prec" title="Amendement précédent" aria-label="Amendement précédent">◀</button>
+  <select id="amendement" aria-label="Amendement"></select>
+  <button id="suiv" title="Amendement suivant" aria-label="Amendement suivant">▶</button>
+  <span id="compteur" class="note"></span>
+</nav>
+<main id="grille"><p class="note">Chargement…</p></main>
+<script>
+const $ = id => document.getElementById(id), CONTEXTE = 2;
+const etat = {etapes: [], articles: [], amendements: [], filtres: [], dernier: null, jeton: 0};
+const erreur = e => $("grille").replaceChildren(el("p", {class: "erreur", text: `Erreur : ${e.message || e}`}));
+async function api(chemin, params) {
+  const r = await fetch(`${chemin}?${new URLSearchParams(params)}`);
+  if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+  return r.json();
+}
+function el(tag, attrs = {}, ...enfants) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "onclick") n.onclick = v; else if (k === "text") n.textContent = v; else if (v != null) n.setAttribute(k, v);
+  }
+  n.append(...enfants);
+  return n;
+}
+function rendreAlinea(a) {
+  const zone = el("div", {class: "texte"});
+  for (const s of a.segments) zone.append(s.t === "=" ? document.createTextNode(s.s) : el(s.t === "+" ? "ins" : "del", {text: s.s}));
+  return el("div", {class: "alinea"}, el("span", {class: "num", text: a.numero}), zone);
+}
+function rendreColonneTexte(lignes, vide) {
+  const corps = el("div", {class: "corps"});
+  if (!lignes.length) { corps.append(el("p", {class: "note", text: vide})); return corps; }
+  const aTouche = $("replier").checked && lignes.some(l => l.touche);
+  const garder = lignes.map((_, i) => !aTouche || lignes.slice(Math.max(0, i - CONTEXTE), i + CONTEXTE + 1).some(l => l.touche));
+  for (let i = 0; i < lignes.length; ) {
+    if (garder[i]) { corps.append(rendreAlinea(lignes[i++])); continue; }
+    let j = i; while (j < lignes.length && !garder[j]) j++;
+    if (j - i < 3) { while (i < j) corps.append(rendreAlinea(lignes[i++])); continue; }
+    const bloc = lignes.slice(i, j);
+    const btn = el("button", {class: "replie", text: `[… alinéas ${bloc[0].numero} à ${bloc.at(-1).numero} inchangés (${bloc.length}) …]`});
+    btn.onclick = () => btn.replaceWith(...bloc.map(rendreAlinea));
+    corps.append(btn); i = j;
+  }
+  return corps;
+}
+function carteAmendement(titre, am, sous = false, action = null) {
+  return el("div", {class: sous ? "carte sous" : "carte"},
+    el("div", {class: "carte-titre"}, el("span", {text: `${titre} ${am.numero}`}),
+      el("span", {}, ...(action ? [action, document.createTextNode(" ")] : []), el("span", {class: "badge", text: am.sort || "Sort inconnu"}))),
+    el("div", {class: "texte", text: am.dispositif || "(sans dispositif)"}));
+}
+function afficherProjection(p) {
+  etat.dernier = p;
+  const cible = p.cree ? (p.article_vise || "Nouvel article") : `Article ${p.article}`;
+  const [libelle, cls] = p.supprime ? ["Article supprimé", "badge ko"] : p.inchange ? ["Aucun changement prédit", "badge"] : [p.cree ? "Article créé" : "Modifié", "badge ok"];
+  const colEntree = el("section", {class: "panneau"},
+    el("div", {class: "entete"}, el("strong", {text: "1. Texte de loi"}), el("span", {class: "badge", text: cible})),
+    rendreColonneTexte(p.entree, p.cree ? "(nouvel article — aucun texte initial)" : "(article vide)"));
+  const corpsAm = el("div", {class: "corps"},
+    carteAmendement("Amendement", p.amendement, false, p.sous_amendement ? el("button", {class: "note", text: "Voir sans sous-am.", onclick: () => allerAmendement(p.amendement.uid)}) : null),
+    ...(p.sous_amendement ? [carteAmendement("↳ Sous-amendement", p.sous_amendement, true)] : []),
+    ...(p.sous_amendements.length ? [el("div", {class: "note", text: "Sous-amendement(s) sur cet amendement :"}),
+      el("div", {class: "pilules"}, ...p.sous_amendements.map(s => el("button", {"aria-current": p.sous_amendement?.uid === s.uid, text: `${s.numero} · ${s.sort || "?"}`,
+        onclick: () => allerAmendement(p.sous_amendement?.uid === s.uid ? p.amendement.uid : s.uid)})))] : []));
+  const colAm = el("section", {class: "panneau"},
+    el("div", {class: "entete"}, el("strong", {text: p.sous_amendement ? "2. Amendement & sous-amendement" : "2. Amendement"}), el("span", {class: "note", text: "simulé adopté"})), corpsAm);
+  const colPredit = el("section", {class: "panneau"},
+    el("div", {class: "entete"}, el("strong", {text: `3. Texte prédit (${$("version").value})`}), el("span", {class: cls, text: libelle})),
+    rendreColonneTexte(p.predit, p.supprime ? "(article supprimé)" : p.cree ? "(aucun article créé)" : "(vide)"));
+  $("grille").replaceChildren(colEntree, colAm, colPredit);
+}
+async function chargerProjection() {
+  const uid = $("amendement").value, idx = etat.filtres.findIndex(a => a.uid === uid);
+  $("prec").disabled = idx <= 0; $("suiv").disabled = idx < 0 || idx >= etat.filtres.length - 1;
+  $("compteur").textContent = etat.filtres.length ? `${idx + 1} / ${etat.filtres.length}` : "0";
+  if (!uid) { $("grille").replaceChildren(el("p", {class: "note", text: "Aucun amendement pour ces filtres."})); return; }
+  const jeton = ++etat.jeton, p = await api("/api/simple/projection", {version: $("version").value, step: $("etape").value, uid});
+  if (jeton === etat.jeton) afficherProjection(p);
+}
+function allerAmendement(uid) {
+  if (!etat.filtres.some(a => a.uid === uid)) { $("article").value = ""; $("filtre-am").value = ""; filtrerAmendements(uid); return; }
+  $("amendement").value = uid; chargerProjection().catch(erreur);
+}
+function filtrerAmendements(garderUid = $("amendement").value) {
+  const art = $("article").value, f = $("filtre-am").value;
+  etat.filtres = etat.amendements.filter(a => (!art || (art === "__nouveau__" ? a.article === null : a.article === art))
+    && (!f || (f === "sous" ? a.parent_uid : f === "avec-sous" ? a.a_sous_amendements : a.sort === f)));
+  $("amendement").replaceChildren(...etat.filtres.map(a => el("option", {value: a.uid,
+    text: `${a.parent_uid ? `↳ ${a.numero} (sur ${a.parent_numero || "?"})` : a.numero} · ${a.article ? `Art. ${a.article}` : (a.article_vise || "Nouveau")} · ${a.sort || "?"}`})));
+  if (etat.filtres.some(a => a.uid === garderUid)) $("amendement").value = garderUid;
+  chargerProjection().catch(erreur);
+}
+async function choisirEtape() {
+  if (!$("etape").value) {
+    etat.amendements = []; etat.filtres = []; $("article").replaceChildren(); $("amendement").replaceChildren();
+    $("grille").replaceChildren(el("p", {class: "note", text: "Aucun texte pour ce filtre."})); return;
+  }
+  const d = await api("/api/simple/etape", {step: $("etape").value}), parArt = a => d.amendements.filter(x => x.article === a).length, nbNouv = parArt(null);
+  etat.articles = d.articles; etat.amendements = d.amendements;
+  $("article").replaceChildren(el("option", {value: "", text: `Tous les articles (${d.amendements.length})`}),
+    ...d.articles.filter(a => parArt(a) > 0).map(a => el("option", {value: a, text: `Art. ${a} (${parArt(a)})`})),
+    ...(nbNouv ? [el("option", {value: "__nouveau__", text: `Nouveaux articles (${nbNouv})`})] : []));
+  filtrerAmendements(null);
+}
+function filtrerEtapes() {
+  const q = $("recherche").value.toLowerCase(), f = $("filtre-etape").value, avant = $("etape").value;
+  const lignes = etat.etapes.filter(e => (!f || e.etape === f) && (!q || (e.titre || "").toLowerCase().includes(q) || e.id.toLowerCase().includes(q)));
+  $("etape").replaceChildren(...lignes.map(e => el("option", {value: e.id,
+    text: `${(e.titre || e.id).slice(0, 65)} (${e.etape} · ${e.nb_amendements} am.${e.nb_sous_amendements ? `, ${e.nb_sous_amendements} sous-am.` : ""})`})));
+  if (lignes.some(e => e.id === avant)) $("etape").value = avant;
+  if ($("etape").value !== avant || !etat.amendements.length) choisirEtape().catch(erreur);
+}
+async function init() {
+  const [versions, etapes] = await Promise.all([api("/api/versions", {}), api("/api/simple/etapes", {})]);
+  $("version").replaceChildren(...versions.map(v => el("option", {value: v, text: v})));
+  etat.etapes = etapes; filtrerEtapes();
+}
+const decaler = d => { const i = etat.filtres.findIndex(a => a.uid === $("amendement").value); if (etat.filtres[i + d]) allerAmendement(etat.filtres[i + d].uid); };
+$("version").onchange = () => chargerProjection().catch(erreur); $("replier").onchange = () => etat.dernier && afficherProjection(etat.dernier);
+$("recherche").oninput = filtrerEtapes; $("filtre-etape").onchange = filtrerEtapes; $("etape").onchange = () => choisirEtape().catch(erreur);
+$("article").onchange = () => filtrerAmendements(); $("filtre-am").onchange = () => filtrerAmendements(); $("amendement").onchange = () => chargerProjection().catch(erreur);
+$("prec").onclick = () => decaler(-1); $("suiv").onclick = () => decaler(1);
+init().catch(erreur);
+</script>
+</body>
+</html>

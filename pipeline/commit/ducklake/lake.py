@@ -76,7 +76,7 @@ def attach_sql(data_path, read_only):
 
 if __name__ == "__main__":
     con = connect()
-    snapshot = con.sql(f"SELECT max(snapshot_id) FROM ducklake_snapshots('{LAKE}')").fetchone()
+    snapshot = con.sql(f"SELECT max(snapshot_id) FROM ducklake_snapshots('{LAKE}')").fetchall()[0]
     tables = con.sql(f"SELECT table_name FROM duckdb_tables() WHERE database_name = '{LAKE}'")
     print(f"lake attaché, dernier snapshot : {snapshot[0] if snapshot else None}")
     print("tables :", [row[0] for row in tables.fetchall()])

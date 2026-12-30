@@ -15,9 +15,9 @@ Les étapes 2 et 3 se font amendement par amendement.
 ## 1. Trier
 
 - Seuls les amendements **adoptés** comptent.
-- Les sous-amendements sont écartés.
-- Les amendements sont pris **dans l'ordre du vote** (`date_sort`). Sans date, ils passent à la fin.
-- Deux amendements au même article et au même texte ne comptent qu'une fois.
+- Les amendements sont pris **dans l'ordre du vote** : `date_sort`, puis `tri_amendement`, puis `uid`. Sans date, ils passent à la fin. L'ordre ne dépend jamais de l'ordre d'arrivée.
+- Une série d'amendements identiques (`id_identique`) ne compte qu'une fois ; sans série, deux amendements au même article et au même texte aussi.
+- Les sous-amendements adoptés sont appliqués au dispositif de leur amendement, avant lui.
 
 ## 2. Lire
 
@@ -47,7 +47,9 @@ raison de son refus. Les doublons n'en ont pas.
 
 ## La limite à connaître
 
-Le moteur n'applique pas les **sous-amendements**. Quand un amendement a été sous-amendé :
+Le moteur n'applique les **sous-amendements** que s'ils modifient des mots. Si un seul ne
+s'applique pas (alinéas, formule non comprise, mots absents…), aucun n'est appliqué, et
+l'amendement sous-amendé :
 
 | Si l'amendement… | Le moteur… |
 |---|---|

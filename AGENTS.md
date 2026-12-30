@@ -25,14 +25,31 @@ dans une base Postgres partagée, recherche via Meilisearch.
 - Tout nouveau comportement vient avec un test. Les tests ne touchent jamais la vraie base ni
   Meilisearch (utiliser `monkeypatch`).
 
+## Suivi d'avancement
+
+Si la tâche fait avancer un bloc des schémas de `docs/progress_report/` (par exemple un
+adaptateur, une table du modèle ou une route de l'API), proposer à l'utilisateur de mettre à jour
+son état en suivant `docs/progress_report/README.md`, avec la PR en commentaire `%%`. Ne pas
+modifier la structure des schémas.
+
+## Mesure d'impact
+
+Chaque PR remplit la section « Mesure d'impact » du template (`.github/pull_request_template.md`) :
+tokens dépensés et modèle utilisé, au format « PR écrite avec [modèle d'IA], 100k tokens ».
+L'information est générée automatiquement depuis les données de session de l'outil (télémétrie),
+jamais saisie à la main ni inventée ; elle est indicative (une session peut couvrir plusieurs PR
+ou inclure de l'exploration). Pas de check bloquant sur sa présence : on préfère une donnée absente
+à une donnée inventée. Ne jamais exagérer ou sous-évaluer le compteur : honnêteté et transparence,
+pour optimiser le volume de tokens dépensés.
+
 ## Avant de rendre la main
 
 ```bash
-uv run pre-commit run --all-files
-uv run pytest
+uv run prek run --all-files
+uv run prek run --all-files --hook-stage pre-push
 ```
 
-Les deux doivent passer. Ne jamais contourner un hook (`--no-verify`, `# noqa`, `# ty: ignore`)
+Les deux doivent passer (la seconde lance pytest). Ne jamais contourner un hook (`--no-verify`, `# noqa`, `# ty: ignore`)
 sans l'expliquer à l'utilisateur.
 
 ## Interdits

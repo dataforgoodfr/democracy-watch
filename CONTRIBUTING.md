@@ -17,6 +17,9 @@ d'ensemble des epics et de leurs issues.
 3. Ouvrir une PR en remplissant le template, avec `Closes #…` vers l'issue.
 4. La CI doit être verte et un lead tech doit approuver.
 
+Les hooks git (`make setup`) contrôlent le commit et le push, et reformatent après le commit :
+voir [LOCAL_DEV.md](LOCAL_DEV.md#hooks-et-formatage).
+
 `main` est protégée : pas de push direct, tout passe par une PR.
 
 ## Merge
@@ -38,4 +41,4 @@ ce n'est pas bloquant, mais la relecture sera plus lente, découpez si possible.
 
 - Aucun secret dans git : uniquement dans `.env` (ignoré). `.env.example` liste les variables.
 - Aucun dump, export ou fichier de données dans git.
-- Meilisearch est partagé : aucune écriture sans accord d'un lead.
+- Meilisearch : seule la pipeline écrit dans les index.
