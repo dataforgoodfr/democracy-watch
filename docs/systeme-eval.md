@@ -13,7 +13,7 @@ la sortie officielle.
 | [`projection/eval/run.py`](../projection/eval/run.py) | La commande d'évaluation |
 | [`projection/eval/metrics/`](../projection/eval/metrics/) | Les métriques et le calcul des scores |
 | [`scripts/eval_corpus.py`](../scripts/eval_corpus.py) | Télécharger ou publier le corpus |
-| [`.github/workflows/eval.yml`](../.github/workflows/eval.yml) | La CI des PR prêtes pour relecture |
+| [`.github/workflows/eval.yml`](../.github/workflows/eval.yml) | La CI (`main` et PR) |
 
 ## 1. Écrire un algorithme
 
@@ -79,9 +79,12 @@ uv run python -m projection.eval.run mon_algo identity
 
 ## En CI
 
-Les PR en brouillon ne sont pas évaluées. Une fois la PR prête pour relecture, chaque push qui
-touche `projection/` lance `run.py` sur `dev` et sur `test`. Les scores sont dans le résumé du job
-(onglet « Summary » du run), pas en commentaire de la PR.
+Sur `main`, chaque push qui touche `projection/` évalue tous les algorithmes sur `dev` et `test` et
+met à jour la référence `latest/.../main.jsonl` sur Hugging Face. Sur une PR, seuls les algorithmes
+touchés (tous si du code partagé change) tournent : sur `dev` dès le brouillon, puis sur `dev` et
+`test` une fois la PR prête pour relecture. À la fermeture ou au merge de la PR, sa branche est
+retirée de `latest/` (l'historique par commit reste dans `scores/`). Les scores sont aussi dans le
+résumé du job (onglet « Summary » du run), pas en commentaire de la PR.
 
 ## Annexe : les formats de `predict`
 

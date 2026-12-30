@@ -1,32 +1,45 @@
-# Évalue les algorithmes de projection sur chaque PR prête pour relecture qui touche projection/ :
-# dev et test à chaque push. Les brouillons ne sont pas évalués : pendant le développement, on
-# évalue dev en local. Les scores sont dans le résumé du job, pas en commentaire de la PR, et
-# publiés sur Hugging Face (un fichier par corpus, split, branche et commit), sans attendre le merge.
+# Évalue les algorithmes de projection et publie les scores sur Hugging Face :
+# - sur main : tous les algorithmes sur dev et test (référence latest/.../main.jsonl) ;
+# - sur une PR : seulement les algorithmes touchés par la PR (tous si du code partagé change), sur
+#   dev dès le brouillon (pour que deux algos en parallèle puissent se comparer) et sur dev + test
+#   dès que la PR est prête pour relecture ;
+# - à la fermeture ou au merge d'une PR : retire sa branche de latest/ pour que latest/ ne garde
+#   que main + les PR ouvertes (l'historique par commit reste dans scores/).
 # Une PR venant d'un fork n'a pas le secret HF_TOKEN : elle est évaluée, mais rien n'est publié.
 name: Evaluation
 
 on:
+  push:
+    branches: [main]
+    paths: ["projection/**", "!projection/tools/**", "scripts/eval_corpus.py", ".github/workflows/eval.yml"]
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths: ["projection/**", "scripts/eval_corpus.py", ".github/workflows/eval.yml"]
+    types: [opened, synchronize, reopened, ready_for_review, closed]
+    paths: ["projection/**", "!projection/tools/**", "scripts/eval_corpus.py", ".github/workflows/eval.yml"]
 
 permissions:
   contents: read
 
+concurrency:
+  group: eval-${{ github.event.pull_request.number || github.ref_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   eval:
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ github.event.action != 'closed' }}
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        split: [dev, test]
+        split: ${{ (github.event_name == 'push' || !github.event.pull_request.draft) && fromJSON('["dev", "test"]') || fromJSON('["dev"]') }}
     env:
       SPLIT: ${{ matrix.split }}
-      COMMIT: ${{ github.event.pull_request.head.sha }}
-      BRANCH: ${{ github.head_ref }}
+      COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      BRANCH: ${{ github.head_ref || github.ref_name }}
+      BASE_REF: ${{ github.base_ref }}
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - uses: astral-sh/setup-uv@v5
         with:
@@ -44,7 +57,11 @@ jobs:
         # bash avec pipefail : un plantage de l'évaluation fait échouer l'étape malgré `| tee`
         shell: bash
         run: |
-          uv run python -m projection.eval.run --split "$SPLIT" --jsonl scores.jsonl | tee eval.txt
+          CHANGED=()
+          if [ -n "$BASE_REF" ]; then
+            CHANGED=(--changed "origin/$BASE_REF")
+          fi
+          uv run python -m projection.eval.run "${CHANGED[@]}" --split "$SPLIT" --jsonl scores.jsonl | tee eval.txt
           {
             echo "### Evaluation on \`$SPLIT\`, commit \`${COMMIT:0:7}\`"
             echo '```text'
@@ -54,14 +71,22 @@ jobs:
 
       - name: Publish the scores to Hugging Face
         if: ${{ env.HF_TOKEN != '' }}
-        # Le nom et la version du corpus (manifeste) séparent les scores de corpus différents
-        # Une ligne par algorithme et sous-ensemble ; on y ajoute la date de soumission (pour trier
-        # du plus récent au plus ancien), la branche et le commit. Deux envois : l'historique (un
-        # fichier par commit) et le dernier état de la branche (latest/, écrasé à chaque push ; les
-        # « / » du nom de branche y deviennent « -- »)
+        # Le nom et la version du corpus (manifeste) séparent les scores de corpus différents.
+        # Une ligne par algorithme évalué et sous-ensemble ; on y ajoute la date de soumission
+        # (pour trier du plus récent au plus ancien), la branche et le commit. Deux envois :
+        # l'historique (scores/, un fichier par commit) et l'état actif (latest/, main + PR
+        # ouvertes ; les « / » du nom de branche y deviennent « -- »).
         run: |
           CORPUS=$(jq -r .nom projection/eval/manifest.json)
           VERSION=$(jq -r '.version[:8]' projection/eval/manifest.json)
+          if [ ! -s scores.jsonl ]; then
+            if [ -n "$BASE_REF" ] && [ "$BRANCH" != "main" ]; then
+              uv run hf repos delete-files DataForGood/democracy-watch-projection-eval-results \
+                "latest/$CORPUS/$VERSION/$SPLIT/${BRANCH//\//--}.jsonl" --repo-type dataset \
+                --commit-message "Retire $BRANCH ($SPLIT) des derniers scores"
+            fi
+            exit 0
+          fi
           jq -c --arg branch "$BRANCH" --arg commit "$COMMIT" \
             '{date: (now | todate), corpus, version, split, branch: $branch, commit: $commit} + .' \
             scores.jsonl > published.jsonl
@@ -71,3 +96,29 @@ jobs:
           uv run hf upload DataForGood/democracy-watch-projection-eval-results published.jsonl \
             "latest/$CORPUS/$VERSION/$SPLIT/${BRANCH//\//--}.jsonl" --repo-type dataset \
             --commit-message "Derniers scores $SPLIT de $BRANCH ($COMMIT)"
+
+  clean:
+    if: ${{ github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    env:
+      BRANCH: ${{ github.head_ref }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.14"
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Remove closed branch from latest scores on Hugging Face
+        if: ${{ env.HF_TOKEN != '' }}
+        run: |
+          if [ "$BRANCH" != "main" ]; then
+            uv run hf repos delete-files DataForGood/democracy-watch-projection-eval-results \
+              "latest/*/*/*/${BRANCH//\//--}.jsonl" --repo-type dataset \
+              --commit-message "Retire $BRANCH des derniers scores"
+          fi
