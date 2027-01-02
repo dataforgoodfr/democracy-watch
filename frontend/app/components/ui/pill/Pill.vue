@@ -12,7 +12,6 @@
     as="button"
     type="button"
     variant="outline"
-    color="neutral"
     :aria-pressed="selected"
     :data-selected="selected"
     :class="[
