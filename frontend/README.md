@@ -36,6 +36,21 @@ Configuration des variables d'environnement dans `.env` :
 | `npm run story:build`       | Génère le catalogue Histoire statique                        |
 | `npm run story:preview`     | Prévisualise le catalogue Histoire généré                    |
 
+## Design system
+
+- [design.css](app/assets/css/design.css) définit les valeurs de référence de Democracy Watch
+  (couleurs, espacements, rayons, typographie) sous le préfixe `dw-`.
+- [main.css](app/assets/css/main.css) relie ces valeurs au thème Tailwind et shadcn-vue.
+  Par exemple, `--primary` reprend `--color-dw-fond-action` en thème clair et
+  `--radius-md` reprend `--radius-dw-md`.
+- Les [composants Vue](app/components/) utilisent en priorité les classes du thème
+  (`bg-primary`, `rounded-md`) et les utilitaires Tailwind standard (`px-4`, `gap-2`).
+  Utiliser une classe `dw-*` directement si aucun équivalent ne convient.
+
+Par exemple, [Pill.vue](app/components/ui/pill/Pill.vue) utilise `px-4` pour remplacer
+le `px-2` de Badge. La fonction `cn()` reconnaît ces deux classes comme concurrentes,
+alors qu'avec `px-dw-4v` elle conserve les deux et laisse l'ordre du CSS décider.
+
 ## Histoire
 
 Histoire, son intégration Vue et son intégration Nuxt sont des dépendances de développement
