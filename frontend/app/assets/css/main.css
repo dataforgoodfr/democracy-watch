@@ -34,8 +34,6 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
-  --color-heading: var(--heading);
-  --color-primary-hover: var(--primary-hover);
   --color-primary: var(--primary);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
@@ -53,8 +51,6 @@
 }
 
 :root {
-  --heading: var(--color-dw-texte-titre);
-  --primary-hover: var(--color-dw-fond-action-survol);
   --card: var(--color-dw-fond-surface);
   --card-foreground: var(--color-dw-texte-defaut);
   --popover: var(--color-dw-fond-surface);
@@ -90,8 +86,6 @@
 }
 
 .dark {
-  --heading: var(--foreground);
-  --primary-hover: color-mix(in oklab, var(--primary) 90%, var(--background));
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);

@@ -1,17 +1,14 @@
 <script setup lang="ts">
   import { Pill } from '@/components/ui/pill'
-  import { ref } from 'vue'
-
-  const label = ref('Pill')
 </script>
 
 <template>
   <Story title="UI/Pill" :layout="{ type: 'grid' }">
     <Variant title="Par défaut">
-      <Pill>{{ label }}</Pill>
+      <Pill>Pill</Pill>
     </Variant>
     <Variant title="Sélectionné">
-      <Pill selected>{{ label }}</Pill>
+      <Pill selected>Pill</Pill>
     </Variant>
   </Story>
 </template>

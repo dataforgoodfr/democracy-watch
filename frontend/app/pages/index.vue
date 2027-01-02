@@ -4,9 +4,5 @@
     <p class="mt-2 text-muted-foreground">
       Suivez les textes et les amendements.
     </p>
-    <div>
-      <DesignSystemBadgeSection />
-      <DesignSystemSortAmendmentSection />
-    </div>
   </section>
 </template>

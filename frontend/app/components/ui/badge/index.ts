@@ -5,7 +5,7 @@ export { default as Badge } from '@/components/ui/badge/Badge.vue'
 
 export const badgeVariants = cva(
   [
-    'group/badge inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden',
+    'inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden',
     'rounded-full border border-transparent px-2 text-xs leading-5 font-normal antialiased whitespace-nowrap transition-colors',
     'has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5',
     '[&_svg]:pointer-events-none [&_svg]:size-3 [&_svg]:shrink-0',

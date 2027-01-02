@@ -15,8 +15,7 @@
     :aria-pressed="selected"
     :data-selected="selected"
     :class="[
-      'h-10 rounded-full px-4 text-base font-normal normal-case antialiased',
-      'gap-2 transition-colors',
+      'h-10 gap-2 px-4 text-base normal-case',
       'disabled:cursor-not-allowed disabled:opacity-50',
       selected
         ? 'border-transparent bg-neutral-900 text-neutral-50 hover:bg-neutral-500 active:bg-neutral-500'
